@@ -13,12 +13,40 @@ PROVE the system stays relevant as you change chunking / embeddings / prompts.
 from __future__ import annotations
 
 import json
+import subprocess
 import tempfile
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
+
+
+@st.cache_data
+def _get_build_info() -> str:
+    """Return short commit hash + date for the sidebar footer.
+
+    Cached at module load so every user in the session sees the same value.
+    Falls back to 'dev' if git isn't available (e.g., in unit tests).
+    Streamlit Cloud clones the repo, so this works in production too.
+    """
+    try:
+        commit = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        date = subprocess.check_output(
+            ["git", "log", "-1", "--format=%cd", "--date=short"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        return f"{commit} · {date}"
+    except Exception:
+        return "dev"
+
+
+APP_BUILD = _get_build_info()
 
 from eval.dataset_store import (
     add_case,
@@ -141,6 +169,7 @@ with st.sidebar:
         "🔒 Your data and API key live in-session only. Nothing is logged "
         "or stored server-side."
     )
+    st.caption(f"Build: `{APP_BUILD}`")
 
 TAB_CHAT, TAB_KB, TAB_DATASET, TAB_EVAL, TAB_HISTORY = st.tabs(
     ["💬 Chat", "📚 Knowledge Base", "🎯 Eval Dataset",
