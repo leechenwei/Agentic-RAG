@@ -195,47 +195,94 @@ with TAB_CHAT:
                         trace_holder["trace"] = item
 
             try:
-                with st.spinner("Retrieving + reasoning..."):
+                with st.spinner("🔍 Retrieving + reasoning..."):
                     st.write_stream(text_stream())
             except MissingAPIKey as e:
-                st.error(str(e))
+                st.error("🔑 **API key missing or invalid.** Paste your Gemini API key in the sidebar.")
+                st.info("💡 Get a free key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)")
                 st.stop()
             except Exception as e:
-                st.error(f"Agent error: {e}")
-                with st.expander("Debug details"):
-                    st.exception(e)
+                _msg = str(e).lower()
+                if "quota" in _msg or "rate" in _msg or "429" in _msg:
+                    st.error("⏱️ **Rate limit hit.** Gemini's free tier is 25 req/day. Try again later or use a different key.")
+                elif "invalid" in _msg and "key" in _msg:
+                    st.error("🔑 **Invalid API key.** Re-paste and validate your Gemini API key in the sidebar.")
+                elif "network" in _msg or "timeout" in _msg or "connection" in _msg:
+                    st.error("🌐 **Network error.** Check your internet connection and retry.")
+                elif "no documents" in _msg or "empty" in _msg or "no results" in _msg:
+                    st.error("📚 **No documents indexed yet.** Head to the **Knowledge Base** tab and upload or load samples first.")
+                else:
+                    st.error(f"❌ **Something went wrong:** {e}")
+                    with st.expander("🔍 Debug details"):
+                        st.exception(e)
                 st.stop()
 
             trace = trace_holder.get("trace")
             if trace:
-                with st.expander(
-                    f"🔍 Agent trace — {trace.steps} step(s) · "
-                    f"{len(trace.tool_calls)} retrieval(s) · "
-                    f"{len(trace.all_chunks)} chunk(s) considered"
-                ):
-                    st.markdown("**Retrieval calls**")
-                    for i, call in enumerate(trace.tool_calls, 1):
-                        st.markdown(
-                            f"  {i}. query=`{call['query']}` · k={call['k']} "
-                            f"· {call['n_results']} chunks"
-                        )
+                # Deduplicate by (source, parent_index) then split by confidence tier
+                seen_keys = set()
+                unique_chunks = []
+                for c in sorted(trace.all_chunks, key=lambda x: x.score, reverse=True):
+                    key = (c.source, c.parent_index)
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+                    unique_chunks.append(c)
 
-                    st.markdown("**Cited sources (with reranker confidence)**")
-                    seen_keys = set()
-                    for c in sorted(
-                        trace.all_chunks, key=lambda x: x.score, reverse=True
-                    ):
-                        key = (c.source, c.parent_index)
-                        if key in seen_keys:
-                            continue
-                        seen_keys.add(key)
+                top_tier = [c for c in unique_chunks if c.score >= 0.7]
+                mid_tier = [c for c in unique_chunks if 0.4 <= c.score < 0.7]
+                low_tier = [c for c in unique_chunks if c.score < 0.4]
+
+                st.markdown("---")
+
+                # Top-tier: shown expanded — the LLM's grounding
+                if top_tier:
+                    st.markdown(
+                        f"**📖 Sources used to ground this answer** "
+                        f"({len(top_tier)} high-confidence)"
+                    )
+                    for i, c in enumerate(top_tier, 1):
                         st.markdown(
-                            f"{confidence_badge(c.score)} **{c.cite()}** · "
-                            f"score `{c.score:.3f}`"
+                            f"**`[{i}]`** 🟢 **{c.cite()}** · reranker score `{c.score:.3f}`"
                         )
                         st.markdown(
                             f"> {c.parent_text[:300].strip()}"
                             + ("..." if len(c.parent_text) > 300 else "")
+                        )
+                        st.markdown("")
+
+                # Mid-tier: in expander — supporting context
+                if mid_tier:
+                    with st.expander(
+                        f"📚 Also considered — medium confidence ({len(mid_tier)} chunks)"
+                    ):
+                        for i, c in enumerate(mid_tier, len(top_tier) + 1):
+                            st.markdown(
+                                f"**`[{i}]`** 🟡 **{c.cite()}** · score `{c.score:.3f}`"
+                            )
+                            st.markdown(
+                                f"> {c.parent_text[:200].strip()}"
+                                + ("..." if len(c.parent_text) > 200 else "")
+                            )
+
+                # Low-tier: hidden by default — retrieved but likely unused
+                if low_tier:
+                    with st.expander(
+                        f"🔍 Retrieved but not likely used ({len(low_tier)} low-score chunks)"
+                    ):
+                        for i, c in enumerate(low_tier, len(top_tier) + len(mid_tier) + 1):
+                            st.markdown(
+                                f"**`[{i}]`** ⚪ **{c.cite()}** · score `{c.score:.3f}`"
+                            )
+
+                # Retrieval query details in a compact sub-expander (debug)
+                with st.expander(
+                    f"⚙️ Retrieval details — {trace.steps} step(s), {len(trace.tool_calls)} call(s)"
+                ):
+                    for i, call in enumerate(trace.tool_calls, 1):
+                        st.markdown(
+                            f"  {i}. query=`{call['query']}` · k={call['k']} "
+                            f"· {call['n_results']} chunks retrieved"
                         )
 
         st.session_state.history.append({"role": "user", "content": question})
@@ -280,14 +327,47 @@ with TAB_KB:
             tmp_path = Path(tmp.name)
         final_path = tmp_path.with_name(uploaded.name)
         tmp_path.rename(final_path)
-        with st.spinner(f"Ingesting {uploaded.name}..."):
-            try:
-                n = ingest_file(final_path)
-                st.success(f"Added {n} child chunks from {uploaded.name}")
-            except Exception as e:
-                st.error(f"Ingest failed: {e}")
-            finally:
-                final_path.unlink(missing_ok=True)
+
+        # Progress UI — one bar + one status label that update in real time
+        progress_bar = st.progress(0)
+        status_text = st.empty()
+
+        def _update_progress(percent: int, message: str) -> None:
+            progress_bar.progress(percent)
+            status_text.markdown(f"**{message}**")
+
+        try:
+            n = ingest_file(final_path, progress_callback=_update_progress)
+            progress_bar.empty()
+            status_text.empty()
+            if n == 0:
+                st.warning(
+                    f"⚠️ Uploaded **{uploaded.name}** but no content was extracted. "
+                    "Try a different file or format."
+                )
+            else:
+                st.success(f"✨ Added **{n}** child chunks from **{uploaded.name}**")
+        except ValueError as e:
+            progress_bar.empty()
+            status_text.empty()
+            st.error(f"❌ **File type not supported.** {e}")
+            st.info("💡 Try uploading a PDF, TXT, MD, or DOCX file.")
+        except Exception as e:
+            progress_bar.empty()
+            status_text.empty()
+            _msg = str(e).lower()
+            if "memory" in _msg or "size" in _msg or "too large" in _msg:
+                st.error("❌ **File too large.** Try a smaller file (under 10 MB).")
+            elif "encoding" in _msg or "decode" in _msg:
+                st.error("❌ **Could not read file encoding.** Ensure the file is UTF-8 or a supported binary format (PDF/DOCX).")
+            elif "network" in _msg or "timeout" in _msg or "connection" in _msg:
+                st.error("🌐 **Network error while indexing.** Please check your internet connection.")
+            else:
+                st.error(f"❌ **Ingest failed:** {e}")
+                with st.expander("🔍 Debug details"):
+                    st.exception(e)
+        finally:
+            final_path.unlink(missing_ok=True)
 
     st.markdown("---")
     st.subheader("Indexed sources")

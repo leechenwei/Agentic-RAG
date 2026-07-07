@@ -126,20 +126,40 @@ def _build_parent_child_chunks(text: str) -> list[dict]:
     return records
 
 
-def ingest_file(path: Path) -> int:
+def ingest_file(path: Path, progress_callback=None) -> int:
     """Ingest one file. Returns number of CHILD chunks added.
 
     Same file re-ingested overwrites previous chunks (stable IDs).
+
+    progress_callback(percent: int, message: str) — optional. Called at each
+    phase so UIs can show upload/embed progress. Percent is 0..100.
     """
     if path.suffix.lower() not in SUPPORTED_EXTENSIONS:
         raise ValueError(f"Unsupported file type: {path.suffix}")
 
-    collection = _get_collection()
+    # Phase 1: Read (0% → 20%)
+    if progress_callback:
+        progress_callback(5, f"📄 Reading {path.name}...")
     text = _read_file(path)
+    if progress_callback:
+        progress_callback(20, f"✅ Read {len(text):,} characters")
+
+    # Phase 2: Chunk (20% → 55%)
+    if progress_callback:
+        progress_callback(25, "✂️ Splitting into parent-child chunks...")
     records = _build_parent_child_chunks(text)
     if not records:
+        if progress_callback:
+            progress_callback(100, "⚠️ No content extracted from file")
         return 0
+    if progress_callback:
+        progress_callback(55, f"✅ Created {len(records)} child chunks")
 
+    # Phase 3: Embed + index (55% → 90%)
+    if progress_callback:
+        progress_callback(60, f"🧠 Embedding {len(records)} chunks (may take a moment)...")
+
+    collection = _get_collection()
     ids = [
         hashlib.md5(
             f"{path.name}:{i}:{r['child_text'][:32]}".encode()
@@ -157,6 +177,8 @@ def ingest_file(path: Path) -> int:
         for i, r in enumerate(records)
     ]
     collection.upsert(ids=ids, documents=documents, metadatas=metadatas)
+    if progress_callback:
+        progress_callback(90, "🔄 Refreshing lexical (BM25) index...")
 
     # Invalidate the BM25 cache so it rebuilds on the next query.
     try:
@@ -164,6 +186,9 @@ def ingest_file(path: Path) -> int:
         _invalidate_bm25()
     except ImportError:
         pass
+
+    if progress_callback:
+        progress_callback(100, f"✨ Done — indexed {len(records)} chunks")
 
     return len(records)
 
