@@ -1,0 +1,30 @@
+name: Keep Streamlit App Awake
+
+on:
+  schedule:
+    # Every 6 hours — Streamlit Community Cloud sleeps apps after ~12h
+    # without real visits, so this keeps a healthy margin.
+    - cron: "0 */6 * * *"
+  workflow_dispatch: {} # manual "Run workflow" button in the Actions tab
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Playwright (chromium only)
+        run: |
+          npm init -y > /dev/null
+          npm install playwright > /dev/null
+          npx playwright install --with-deps chromium
+
+      - name: Visit app (and wake it if asleep)
+        env:
+          APP_URL: https://chenwei-rag.streamlit.app
+        run: node .github/scripts/keep-alive.js
