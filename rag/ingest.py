@@ -160,6 +160,8 @@ def ingest_file(path: Path, progress_callback=None) -> int:
         progress_callback(60, f"🧠 Embedding {len(records)} chunks (may take a moment)...")
 
     collection = _get_collection()
+    # Drop old chunks first: a shorter re-upload would otherwise leave stale tail chunks.
+    collection.delete(where={"source": path.name})
     ids = [
         hashlib.md5(
             f"{path.name}:{i}:{r['child_text'][:32]}".encode()
@@ -207,4 +209,4 @@ def ingest_directory(data_dir: str = "data") -> int:
 
 if __name__ == "__main__":
     n = ingest_directory()
-    print(f"Done. {n} total child chunks in collection '{COLLECTION_NAME}'.")
+    print(f"Done. {n} total child chunks.")

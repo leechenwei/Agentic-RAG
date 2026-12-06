@@ -12,8 +12,21 @@ from __future__ import annotations
 import pytest
 
 from rag.retriever import retrieve_dense, retrieve_hybrid_reranked
+from eval.runner import REFUSAL_PHRASES
 from rag.agent import run_agent
+from rag.ingest import ingest_file
+from rag.retriever import delete_source, list_sources
 from tests.eval_dataset import EVAL_SET
+
+
+def test_reingest_shorter_file_drops_stale_chunks(tmp_path):
+    f = tmp_path / "reingest_probe.txt"
+    f.write_text("alpha beta gamma. " * 200)
+    ingest_file(f)
+    f.write_text("short text.")
+    ingest_file(f)
+    assert list_sources()["reingest_probe.txt"] == 1
+    delete_source(f.name)
 
 
 def test_production_retrieval_aggregate():
@@ -60,7 +73,4 @@ def test_agent_end_to_end(case):
     if case.get("expect_refusal"):
         # Refusal cases should NOT have retrieved chunks that were used
         # to fabricate an answer with confident facts.
-        assert any(
-            phrase in answer
-            for phrase in ["don't know", "not", "no information", "cannot"]
-        )
+        assert any(phrase in answer for phrase in REFUSAL_PHRASES)

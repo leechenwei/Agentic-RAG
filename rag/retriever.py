@@ -26,7 +26,7 @@ class RetrievedChunk:
       Dense:  cosine similarity in [0, 1]
       BM25:   raw BM25 score (unbounded)
       RRF:    fused rank score (~0.01-0.03)
-      Rerank: cross-encoder logit (~-10..10)
+      Rerank: cross-encoder relevance in [0, 1] (sigmoid)
     """
     text: str
     parent_text: str

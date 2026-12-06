@@ -54,13 +54,3 @@ def rerank(
         out.append(chunk)
     return out
 
-
-def confidence_badge(score: float) -> str:
-    """Map a BGE rerank score to a UI badge.
-    BGE Reranker scores are raw model outputs: >5 strong, 1-5 medium, <1 weak.
-    """
-    if score >= 5.0:
-        return "🟢"
-    if score >= 1.0:
-        return "🟡"
-    return "🔴"

@@ -1,5 +1,7 @@
 # Self-Evaluating Agentic RAG
 
+[![tests](https://github.com/leechenwei/Agentic-RAG/actions/workflows/tests.yml/badge.svg)](https://github.com/leechenwei/Agentic-RAG/actions/workflows/tests.yml)
+
 A production-shaped Retrieval-Augmented Generation chatbot **with a built-in
 evaluation workflow**. Users curate a golden Q&A dataset alongside their
 documents, run regression-style evaluations on demand, and track metric
@@ -8,7 +10,7 @@ stops being a vibe check and becomes a number you can graph.
 
 > **The interview question this answers:** *"How do you make sure the RAG
 > stays relevant as you tune chunking, embeddings, prompts, or models?"*
-> You curate a golden dataset, you measure Hit@k / MRR / faithfulness on
+> You curate a golden dataset, you measure Hit@k / MRR / answer keywords / refusals on
 > every change, and you persist runs to a history that highlights
 > regressions. **This app makes that workflow visible to users.**
 
@@ -85,7 +87,7 @@ stops being a vibe check and becomes a number you can graph.
 
 ## Live demo
 
-> **[Insert Streamlit Cloud URL here once deployed]**
+> **https://chenwei-rag.streamlit.app**
 >
 > Bring your own free Gemini API key from
 > [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
@@ -124,6 +126,32 @@ echo "GEMINI_API_KEY=your-key-here" >> .env
 
 ---
 
+## Results — what each retrieval stage adds
+
+Measured with `python -m eval.ablation` (no LLM calls) on the 19 answerable
+questions in `eval/golden_dataset.json`:
+
+| Pipeline | Hit@5 | MRR |
+|---|---|---|
+| Dense only (MiniLM) | 0.95 | 0.95 |
+| Hybrid (dense + BM25, RRF) | **1.00** | 0.94 |
+| Hybrid + BGE rerank | 0.95 | 0.81 |
+
+**Honest reading:**
+- BM25 lifts Hit@5 to 1.00: hybrid finds the right document for every question.
+- The reranker *lowers* MRR on this set. In 5 of 8 misranked cases its top hit
+  is `about_chen_wei.txt` — a bio that summarizes every project, so it often
+  contains the answer too. The golden set allows only **one** expected source
+  per question, so the metric counts that as a miss.
+- Lesson: the eval is only as good as its labels. Next step is
+  multi-source labels (`expected_sources: [...]`) and a larger corpus where
+  dense retrieval is not already near the ceiling.
+
+This is the workflow the app exists to teach: measure first, then decide
+whether a component earns its latency.
+
+---
+
 ## Tests
 
 ```bash
@@ -134,6 +162,7 @@ pytest -v
 |---|---|
 | `test_production_retrieval_aggregate` | Hybrid + reranked pipeline must hit ≥90% recall@5 across the labeled cases |
 | `test_dense_only_recall_baseline` | Dense-only baseline ≥70% — used as a baseline to demonstrate the lift from hybrid + rerank |
+| `test_reingest_shorter_file_drops_stale_chunks` | Re-uploading an edited file replaces its old chunks instead of leaving stale ones |
 | `test_agent_end_to_end` (`@slow`) | Final agent answers must contain expected keywords or refuse for negative cases |
 
 `tests/conftest.py` ingests `data/` into the test session's ephemeral Chroma
@@ -169,7 +198,8 @@ agentic_rag/
 │   ├── dataset_store.py            Session-scoped golden Q&A CRUD
 │   ├── runner.py                   Hit@k / MRR / keyword / refusal metrics
 │   ├── history.py                  Per-session run history with deltas
-│   └── golden_dataset.json         19 sample cases tied to the bundled docs
+│   ├── ablation.py                 Dense vs hybrid vs rerank comparison table
+│   └── golden_dataset.json         21 sample cases (19 answerable + 2 refusal)
 │
 └── tests/
     ├── conftest.py                 Ingests data/ into test session

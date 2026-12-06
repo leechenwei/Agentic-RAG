@@ -60,7 +60,6 @@ from eval.history import delta_vs_previous, load_history, record_run
 from eval.runner import run_evaluation
 from rag.agent import run_agent_stream
 from rag.ingest import ingest_directory, ingest_file
-from rag.reranker import confidence_badge
 from rag.retriever import delete_source, list_sources
 from rag.session import (
     MissingAPIKey,
