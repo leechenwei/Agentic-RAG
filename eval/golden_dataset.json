@@ -36,16 +36,16 @@
   },
   {
     "id": "ia02",
-    "question": "How many SME clients does the Inside Platform serve?",
+    "question": "How many internal team users does Inside-Assistant serve?",
     "expected_source": "inside_assistant_project.txt",
-    "expected_keywords": ["five"],
+    "expected_keywords": ["8"],
     "expect_refusal": false
   },
   {
     "id": "ia03",
-    "question": "How much monthly recurring revenue does the Inside Platform contribute?",
+    "question": "How much monthly recurring revenue do Chen Wei's client SaaS products generate?",
     "expected_source": "inside_assistant_project.txt",
-    "expected_keywords": ["rm10,000"],
+    "expected_keywords": ["rm5"],
     "expect_refusal": false
   },
   {

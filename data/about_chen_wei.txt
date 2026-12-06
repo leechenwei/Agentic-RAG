@@ -7,20 +7,22 @@ agentic workflows, and LLM application engineering.
 
 Education
 
-Chen Wei is completing a Bachelor of Computer Science (Artificial
-Intelligence) at the University of Malaya in Kuala Lumpur, graduating in
-March 2026. He is on track with a CGPA of 3.80 out of 4.00 across the
-program.
+Chen Wei holds a Bachelor of Computer Science (Artificial Intelligence)
+from the University of Malaya in Kuala Lumpur (October 2022 to March 2026).
+He graduated with a CGPA of 3.80 out of 4.00 and a Pass with Honours
+(With Distinction).
 
 Current Role
 
-Since August 2025 he has been a Full-Stack Developer and AI Engineer at
-Inside Advisory Sdn Bhd in Puchong, Malaysia. His work there includes
-designing and shipping multi-service AI systems, RAG-powered internal
-assistants, automated financial pipelines, and a centralized SaaS-style
-platform serving five SME clients with measurable monthly recurring
-revenue. He owns the AI workload end to end — from vector store and
-embedding choice through to UI integration and evaluation.
+Since August 2025 he has been an AI Engineer and Full-Stack Developer at
+Inside Advisory Sdn Bhd in Puchong, Malaysia, a business advisory and
+software consultancy of 10 to 20 people. He built Inside Assistant, a
+production multi-channel AI assistant (WhatsApp, Web and Lark) used by
+8 to 10 internal team users. He prototyped AI Conversational Lead
+Intelligence, a real-time WhatsApp pipeline with LLM-based lead scoring.
+He also delivered 3 client SaaS applications end to end on Next.js and
+Supabase, generating RM5k in monthly recurring revenue, and maintains 3
+existing production SaaS systems.
 
 Prior Experience
 
@@ -31,14 +33,15 @@ environments.
 
 Technical Strengths
 
-His core stack is Python, TypeScript / JavaScript, Next.js, React, Flask
-and FastAPI on the application side, and LangChain, LangGraph, RAG
-pipelines, prompt engineering, ChromaDB and pgvector, BM25 and
-cross-encoder rerankers, and Claude / Gemini / OpenAI LLM integration on
-the AI side. Operational tooling includes Git, Docker, Linux, Kubernetes,
-Vercel, Supabase, Upstash Redis, and n8n for workflow automation. He
-also has practical exposure to Scikit-learn, Pandas, NumPy, PyTorch,
-and TensorFlow.
+On the AI side his stack is RAG, vector databases (ChromaDB, pgvector),
+OpenAI embedding models, BGE cross-encoder rerankers, hybrid search
+(dense + BM25) with Reciprocal Rank Fusion, LangGraph, LangChain,
+prompt engineering, function calling, agent orchestration and RAG
+evaluation (Hit@k, MRR). He has used the BytePlus, Google Gemini,
+Anthropic Claude, OpenAI and Groq LLM APIs. On the application side he
+uses Python, TypeScript, JavaScript, SQL, Next.js, React, Node.js, Flask
+and Streamlit, with PostgreSQL (Supabase), Redis (Upstash), Vercel, n8n
+and Git. For testing he uses Playwright, pytest and Vitest.
 
 Languages
 

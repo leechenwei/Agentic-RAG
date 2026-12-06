@@ -62,7 +62,7 @@ stops being a vibe check and becomes a number you can graph.
 ### Retrieval
 - **Hybrid search** — dense vector (ChromaDB + `all-MiniLM-L6-v2`, 384 dims) + BM25 lexical, fused via Reciprocal Rank Fusion (k=60)
 - **Cross-encoder reranker** — `BAAI/bge-reranker-base` re-scores the top-20 candidates jointly with the query, narrowing to top-K most relevant
-- **Parent-child chunking** — small children for retrieval precision (256 tokens), larger parents for LLM context (1024 tokens), via LangChain's `RecursiveCharacterTextSplitter`
+- **Parent-child chunking** — small children for retrieval precision (256 characters, ~64 tokens), larger parents for LLM context (1024 characters, ~256 tokens), via LangChain's `RecursiveCharacterTextSplitter`
 - **HNSW index** with cosine similarity for sub-millisecond ANN
 
 ### Agentic loop
@@ -135,14 +135,15 @@ questions in `eval/golden_dataset.json`:
 |---|---|---|
 | Dense only (MiniLM) | 0.95 | 0.95 |
 | Hybrid (dense + BM25, RRF) | **1.00** | 0.94 |
-| Hybrid + BGE rerank | 0.95 | 0.81 |
+| Hybrid + BGE rerank | 0.95 | 0.84 |
 
 **Honest reading:**
 - BM25 lifts Hit@5 to 1.00: hybrid finds the right document for every question.
-- The reranker *lowers* MRR on this set. In 5 of 8 misranked cases its top hit
-  is `about_chen_wei.txt` — a bio that summarizes every project, so it often
-  contains the answer too. The golden set allows only **one** expected source
-  per question, so the metric counts that as a miss.
+- The reranker *lowers* MRR on this set. For 5 questions its top hit is a
+  different file. Those files overlap on purpose: `about_chen_wei.txt` is a bio
+  that summarizes every project, and the project docs mention each other. The
+  golden set allows only **one** expected source per question, so the metric
+  counts a correct answer from an overlapping file as a miss.
 - Lesson: the eval is only as good as its labels. Next step is
   multi-source labels (`expected_sources: [...]`) and a larger corpus where
   dense retrieval is not already near the ceiling.
@@ -218,7 +219,7 @@ Dense embeddings blur exact-token matches — IDs, code identifiers, acronyms, v
 Bi-encoders (the dense retriever) embed query and doc independently — fast, but the embedding has to compress all possible meanings of a doc into one vector. Cross-encoders read query and doc *jointly* through the same model, so attention captures direct relevance. Far more accurate, but expensive — which is why we only run it on the top-20 candidates from broad retrieval.
 
 ### Why parent-child chunking?
-Small chunks (~256 tokens) embed precisely — retrieval matches the right *passage*. Large chunks (~1024 tokens) give the LLM enough surrounding context to write a coherent answer. Parent-child lets us have both: embed children for retrieval precision, return parents to the LLM for context.
+Small chunks (256 characters, ~64 tokens) embed precisely — retrieval matches the right *passage*. Large chunks (1024 characters, ~256 tokens) give the LLM enough surrounding context to write a coherent answer. Parent-child lets us have both: embed children for retrieval precision, return parents to the LLM for context.
 
 ### Why ephemeral per-session storage?
 Public demo on free-tier hosting + uploaded user documents = a privacy and cost minefield if persisted. Ephemeral storage means each browser session is isolated, nothing is logged server-side, and storage costs stay at zero. Users export their dataset/history as JSON if they want to save it.
