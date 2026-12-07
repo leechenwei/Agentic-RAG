@@ -75,6 +75,7 @@ stops being a vibe check and becomes a number you can graph.
 - **User-curated golden dataset** — add Q&A pairs in the UI, JSON export/import for portability
 - **Metrics** — Hit@k, Mean Reciprocal Rank, keyword pass rate, refusal accuracy
 - **Run history** — timestamped, configuration-snapshotted, with deltas vs the previous run highlighted
+- **Pipeline switch** — run the eval as *Dense only*, *Hybrid*, or *Hybrid + rerank*; History records which pipeline produced each score, so a stage's real contribution is one click away
 - **Two-stage eval** — fast retrieval-only (free, no LLM calls) + slower agent-end-to-end (uses LLM quota)
 
 ### Privacy + deploy

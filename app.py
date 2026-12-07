@@ -60,7 +60,7 @@ from eval.history import delta_vs_previous, load_history, record_run
 from eval.runner import run_evaluation
 from rag.agent import run_agent_stream
 from rag.ingest import ingest_directory, ingest_file
-from rag.retriever import delete_source, list_sources
+from rag.retriever import DEFAULT_MODE, RETRIEVAL_MODES, delete_source, list_sources
 from rag.session import (
     MissingAPIKey,
     get_api_key,
@@ -92,7 +92,7 @@ with st.sidebar:
     _current_key = get_api_key()
     if _current_key:
         st.success(f"Key set (`…{_current_key[-4:]}`)")
-        if st.button("Clear key", use_container_width=True):
+        if st.button("Clear key", width="stretch"):
             set_api_key(None)
             st.rerun()
     else:
@@ -105,7 +105,7 @@ with st.sidebar:
             new_key = st.text_input(
                 "Paste key", type="password", placeholder="AIza...",
             )
-            if st.form_submit_button("Validate & save", use_container_width=True):
+            if st.form_submit_button("Validate & save", width="stretch"):
                 if not new_key.strip():
                     st.error("Key cannot be empty.")
                 else:
@@ -142,7 +142,7 @@ with st.sidebar:
         data=json.dumps(export_payload, indent=2, ensure_ascii=False),
         file_name=f"rag_session_{_session['session_id']}.json",
         mime="application/json",
-        use_container_width=True,
+        width="stretch",
     )
 
     # --- Import a previously exported session -----------------------------
@@ -159,7 +159,7 @@ with st.sidebar:
             st.error(f"Import failed: {e}")
 
     # --- Hard reset -------------------------------------------------------
-    if st.button("🔄 Reset session", use_container_width=True):
+    if st.button("🔄 Reset session", width="stretch"):
         reset_session()
         st.rerun()
 
@@ -326,7 +326,7 @@ with TAB_KB:
     # --- Quick-start: load the bundled sample corpus ---
     col_sample, col_caption = st.columns([1, 4])
     with col_sample:
-        if st.button("📥 Load sample docs", use_container_width=True):
+        if st.button("📥 Load sample docs", width="stretch"):
             with st.spinner("Indexing 4 sample documents..."):
                 try:
                     n = ingest_directory("data")
@@ -430,7 +430,7 @@ with TAB_DATASET:
     # --- Quick-start: load the bundled sample dataset ---
     col_smp, col_smp_cap = st.columns([1, 4])
     with col_smp:
-        if st.button("📥 Load sample eval set", use_container_width=True):
+        if st.button("📥 Load sample eval set", width="stretch"):
             sample_path = Path("eval/golden_dataset.json")
             try:
                 payload = json.loads(sample_path.read_text(encoding="utf-8"))
@@ -565,6 +565,17 @@ with TAB_EVAL:
                 ),
             )
 
+        mode = st.radio(
+            "Retrieval pipeline",
+            list(RETRIEVAL_MODES),
+            index=list(RETRIEVAL_MODES).index(DEFAULT_MODE),
+            horizontal=True,
+            help=(
+                "Switch a stage off, run again, and compare in History. "
+                "The agent uses the same pipeline when it runs."
+            ),
+        )
+
         note = st.text_input(
             "Note for this run (optional)",
             placeholder="e.g., 'switched chunk_size 512→1024'",
@@ -602,6 +613,7 @@ with TAB_EVAL:
                     top_k=int(top_k),
                     candidate_k=int(candidate_k),
                     run_agent_too=run_agent_too,
+                    mode=mode,
                     on_progress=_on_progress,
                 )
             except Exception as e:
@@ -659,7 +671,7 @@ with TAB_EVAL:
                         for s in r["retrieved"][:3]
                     ),
                 })
-            st.dataframe(pd.DataFrame(rows), use_container_width=True)
+            st.dataframe(pd.DataFrame(rows), width="stretch")
 
 
 # =============================================================================
@@ -697,6 +709,7 @@ with TAB_HISTORY:
 
             rows.append({
                 "When (UTC)": run["timestamp"],
+                "Pipeline": run.get("config", {}).get("mode", "—"),
                 "Note": run.get("note", ""),
                 "Hit@k": _fmt("hit_at_k"),
                 "MRR": _fmt("mrr", kind="num"),
@@ -704,4 +717,4 @@ with TAB_HISTORY:
                 "Refusal acc.": _fmt("refusal_acc"),
                 "Elapsed (s)": agg.get("elapsed_seconds"),
             })
-        st.dataframe(pd.DataFrame(rows), use_container_width=True)
+        st.dataframe(pd.DataFrame(rows), width="stretch")

@@ -38,7 +38,7 @@ from google.genai import types
 from google.genai.errors import ClientError
 from langgraph.graph import END, StateGraph
 
-from .retriever import RetrievedChunk, retrieve_hybrid_reranked, to_llm_context
+from .retriever import DEFAULT_MODE, RETRIEVAL_MODES, RetrievedChunk, to_llm_context
 from .session import require_api_key
 
 MODEL = "gemini-2.5-flash"
@@ -145,7 +145,7 @@ def _history_to_contents(history: list[dict]) -> list[types.Content]:
 
 
 def _execute_tool(
-    fc: types.FunctionCall, trace: AgentTrace
+    fc: types.FunctionCall, trace: AgentTrace, mode: str = DEFAULT_MODE
 ) -> types.Part:
     """Execute one tool call. Records the call to the trace."""
     if fc.name != "retrieve":
@@ -154,9 +154,7 @@ def _execute_tool(
         )
     query = fc.args["query"]
     k = min(int(fc.args.get("k", RETRIEVE_TOP_K)), 8)
-    chunks = retrieve_hybrid_reranked(
-        query, k=k, candidate_k=RETRIEVE_CANDIDATE_K
-    )
+    chunks = RETRIEVAL_MODES[mode](query, k, RETRIEVE_CANDIDATE_K)
     trace.tool_calls.append(
         {"query": query, "k": k, "n_results": len(chunks)}
     )
@@ -205,6 +203,7 @@ class _AgentGraphState(TypedDict, total=False):
     pending_tool_calls: list # function_call objects waiting to execute
     trace: AgentTrace        # mutated as the graph runs
     config: object           # GenerateContentConfig (stays constant)
+    mode: str                # key of RETRIEVAL_MODES used by the retrieve tool
 
 
 def _llm_node(state: _AgentGraphState) -> _AgentGraphState:
@@ -232,7 +231,8 @@ def _llm_node(state: _AgentGraphState) -> _AgentGraphState:
 def _tools_node(state: _AgentGraphState) -> _AgentGraphState:
     """Execute every pending tool call and append the responses to contents."""
     response_parts = [
-        _execute_tool(fc, state["trace"]) for fc in state["pending_tool_calls"]
+        _execute_tool(fc, state["trace"], state.get("mode", DEFAULT_MODE))
+        for fc in state["pending_tool_calls"]
     ]
     state["contents"].append(types.Content(role="user", parts=response_parts))
     state["pending_tool_calls"] = []
@@ -263,7 +263,9 @@ def _build_graph():
 _AGENT_GRAPH = _build_graph()
 
 
-def run_agent(question: str, history: list[dict] | None = None) -> AgentTrace:
+def run_agent(
+    question: str, history: list[dict] | None = None, mode: str = DEFAULT_MODE
+) -> AgentTrace:
     """Run the LangGraph-orchestrated agent loop. Returns AgentTrace."""
     trace = AgentTrace()
     contents = _history_to_contents(history or [])
@@ -281,6 +283,7 @@ def run_agent(question: str, history: list[dict] | None = None) -> AgentTrace:
         "pending_tool_calls": [],
         "trace": trace,
         "config": config,
+        "mode": mode,
     })
     final_trace: AgentTrace = final_state["trace"]
     if not final_trace.answer:

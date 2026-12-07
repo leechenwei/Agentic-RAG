@@ -21,7 +21,7 @@ import time
 from typing import Callable
 
 from rag.agent import run_agent
-from rag.retriever import retrieve_hybrid_reranked, RetrievedChunk
+from rag.retriever import DEFAULT_MODE, RETRIEVAL_MODES, RetrievedChunk
 
 REFUSAL_PHRASES = ("don't know", "do not know", "no information", "cannot",
                    "not in", "isn't in", "not provided")
@@ -64,6 +64,7 @@ def run_evaluation(
     top_k: int = 5,
     candidate_k: int = 20,
     run_agent_too: bool = True,
+    mode: str = DEFAULT_MODE,
     on_progress: Callable[[int, int, dict], None] | None = None,
 ) -> dict:
     """Evaluate the RAG pipeline against a golden dataset.
@@ -75,6 +76,8 @@ def run_evaluation(
       candidate_k: candidates per retriever before fusion (for the production pipeline).
       run_agent_too: if True, also runs the agent end-to-end for keyword/refusal
                      scoring. Set False for fast retrieval-only eval.
+      mode: key of RETRIEVAL_MODES — which retrieval pipeline to evaluate.
+            The agent uses the same pipeline, so answer metrics follow it too.
       on_progress: optional callback(idx, total, per_case_result) for UI updates.
 
     Returns:
@@ -100,9 +103,7 @@ def run_evaluation(
 
         # Stage A — retrieval-only metrics (fast, deterministic)
         try:
-            chunks = retrieve_hybrid_reranked(
-                question, k=top_k, candidate_k=candidate_k
-            )
+            chunks = RETRIEVAL_MODES[mode](question, top_k, candidate_k)
         except Exception as e:
             chunks = []
             retrieval_error = str(e)
@@ -127,7 +128,7 @@ def run_evaluation(
         agent_error: str | None = None
         if run_agent_too:
             try:
-                trace = run_agent(question)
+                trace = run_agent(question, mode=mode)
                 agent_answer = trace.answer
             except Exception as e:
                 agent_error = str(e)
@@ -184,5 +185,6 @@ def run_evaluation(
             "top_k": top_k,
             "candidate_k": candidate_k,
             "run_agent_too": run_agent_too,
+            "mode": mode,
         },
     }

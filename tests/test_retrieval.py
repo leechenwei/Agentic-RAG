@@ -74,3 +74,14 @@ def test_agent_end_to_end(case):
         # Refusal cases should NOT have retrieved chunks that were used
         # to fabricate an answer with confident facts.
         assert any(phrase in answer for phrase in REFUSAL_PHRASES)
+
+
+def test_eval_records_each_retrieval_mode():
+    """Every UI-selectable pipeline runs and is stored in the run config."""
+    from eval.runner import run_evaluation
+    from rag.retriever import RETRIEVAL_MODES
+
+    for mode in RETRIEVAL_MODES:
+        result = run_evaluation(EVAL_SET[:3], mode=mode, run_agent_too=False)
+        assert result["config"]["mode"] == mode
+        assert result["aggregate"]["hit_at_k"] is not None

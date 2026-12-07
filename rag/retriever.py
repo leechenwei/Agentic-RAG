@@ -162,3 +162,15 @@ def to_llm_context(chunks: Iterable[RetrievedChunk]) -> str:
         seen.add(key)
         blocks.append(f"{c.cite()} (score={c.score:.3f})\n{c.parent_text}")
     return "\n\n".join(blocks)
+
+
+# ---------------------------------------------------------------------------
+# Selectable pipelines — used by the eval runner, the agent and eval/ablation.py
+# ---------------------------------------------------------------------------
+# All share one signature: fn(query, k, candidate_k) -> list[RetrievedChunk].
+DEFAULT_MODE = "Hybrid + rerank"
+RETRIEVAL_MODES = {
+    "Dense only": lambda q, k, candidate_k: retrieve_dense(q, k=k),
+    "Hybrid (dense + BM25)": lambda q, k, candidate_k: retrieve_hybrid(q, k=k, candidate_k=candidate_k),
+    DEFAULT_MODE: lambda q, k, candidate_k: retrieve_hybrid_reranked(q, k=k, candidate_k=candidate_k),
+}
