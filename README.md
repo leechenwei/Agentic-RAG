@@ -76,13 +76,14 @@ stops being a vibe check and becomes a number you can graph.
 - **Metrics** — Hit@k, Mean Reciprocal Rank, keyword pass rate, refusal accuracy
 - **Run history** — timestamped, configuration-snapshotted, with deltas vs the previous run highlighted
 - **Pipeline switch** — run the eval as *Dense only*, *Hybrid*, or *Hybrid + rerank*; History records which pipeline produced each score, so a stage's real contribution is one click away
+- **Chat → answer key in one click** — every chat answer has *➕ Add to answer key*, prefilled with the high-confidence sources it used; you confirm the labels and add the facts it must contain
 - **Two-stage eval** — fast retrieval-only (free, no LLM calls) + slower agent-end-to-end (uses LLM quota)
 
 ### Privacy + deploy
 - **Per-session multi-tenancy** — ephemeral in-memory ChromaDB per browser session, isolated from other users
 - **BYOK** — users paste their own Gemini API key, validated on submission, stored in session only (never disk, never logs)
 - **Zero server-side persistence** — refresh = clean slate; users export their dataset/history as JSON if they want to save
-- **Sample preload** — one-click "Load sample docs" + "Load sample eval set" for instant demo
+- **Sample preload** — one-click "Load sample docs" + "Load sample eval set" for instant demo; the Chat tab then offers clickable suggested questions, since visitors can't guess what the sample docs contain
 
 ---
 

@@ -180,6 +180,39 @@ TAB_CHAT, TAB_KB, TAB_DATASET, TAB_EVAL, TAB_HISTORY = st.tabs(
 # =============================================================================
 # 💬 CHAT TAB
 # =============================================================================
+SAMPLE_FILES = {p.name for p in Path("data").glob("*.txt")}
+SAMPLE_QUESTIONS = [
+    "Tell me about Chen Wei's production AI work",
+    "What did Chen Wei build at Dell Technologies?",
+    "How does the reranker work in this project?",
+    "How does the FYP's hybrid routing connect to his work at Inside Advisory?",
+    "What is Chen Wei's home address?",  # not in the docs: shows an honest refusal
+]
+
+
+def _add_case_popover(idx: int, question: str, sources: list[str]) -> None:
+    """Turn one chat answer into a golden-dataset case. The sources the agent
+    used are only a draft label: the user confirms or corrects them."""
+    with st.popover("➕ Add to answer key"):
+        with st.form(f"add_from_chat_{idx}"):
+            st.caption(f"Question: {question}")
+            src = st.text_input(
+                "Files that directly state the answer (comma-separated)",
+                ", ".join(sources),
+                help="Prefilled with the high-confidence sources this answer used. Check them.",
+            )
+            kw = st.text_input(
+                "Facts the answer must contain (comma-separated)",
+                placeholder="e.g., 3.80, university of malaya",
+            )
+            refusal = st.checkbox(
+                "The answer is NOT in the documents (refusal case)", value=not sources
+            )
+            if st.form_submit_button("Save case"):
+                add_case(question, [] if refusal else src.split(","), kw.split(","), refusal)
+                st.success("Added. Run it in the Run Evaluation tab.")
+
+
 with TAB_CHAT:
     if not get_api_key():
         st.info(
@@ -196,11 +229,25 @@ with TAB_CHAT:
     if "history" not in st.session_state:
         st.session_state.history = []
 
-    for msg in st.session_state.history:
+    history = st.session_state.history
+    for i, msg in enumerate(history):
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
+            if msg["role"] == "assistant":
+                _add_case_popover(i, history[i - 1]["content"], msg.get("sources", []))
 
-    question = st.chat_input("Ask a question about the indexed documents...")
+    # Sample docs are about the author, so visitors can't guess what to ask.
+    picked = None
+    if not history and SAMPLE_FILES & set(list_sources()):
+        st.caption(
+            "**Sample docs loaded** — Chen Wei's bio, his Inside Advisory work, "
+            "Dell internship, final year project, and this RAG project itself. Try one:"
+        )
+        for q in SAMPLE_QUESTIONS:
+            if st.button(q, key=f"suggest_{q}"):
+                picked = q
+
+    question = st.chat_input("Ask a question about the indexed documents...") or picked
     if question:
         with st.chat_message("user"):
             st.markdown(question)
@@ -314,10 +361,19 @@ with TAB_CHAT:
                             f"· {call['n_results']} chunks retrieved"
                         )
 
-        st.session_state.history.append({"role": "user", "content": question})
-        st.session_state.history.append(
-            {"role": "assistant", "content": trace.answer if trace else ""}
-        )
+            # Same 0.7 cut as the "high-confidence" tier above.
+            answer_sources = list(dict.fromkeys(
+                c.source for c in (trace.all_chunks if trace else []) if c.score >= 0.7
+            ))
+            # Index this assistant message will have once both turns are appended.
+            _add_case_popover(len(history) + 1, question, answer_sources)
+
+        history.append({"role": "user", "content": question})
+        history.append({
+            "role": "assistant",
+            "content": trace.answer if trace else "",
+            "sources": answer_sources,
+        })
 
 
 # =============================================================================
@@ -328,16 +384,19 @@ with TAB_KB:
     col_sample, col_caption = st.columns([1, 4])
     with col_sample:
         if st.button("📥 Load sample docs", width="stretch"):
-            with st.spinner("Indexing 4 sample documents..."):
+            with st.spinner(f"Indexing {len(SAMPLE_FILES)} sample documents..."):
                 try:
                     n = ingest_directory("data")
-                    st.success(f"Indexed {n} child chunks from the sample corpus.")
                 except Exception as e:
                     st.error(f"Failed to load samples: {e}")
+                else:
+                    st.toast(f"Indexed {n} child chunks. Suggested questions are in the Chat tab.")
+                    st.rerun()  # the Chat tab already rendered this run; refresh it
     with col_caption:
         st.caption(
-            "Loads 4 short technical docs (RAG, embeddings, vector DBs, a sample "
-            "presentation). Lets you try the system immediately without uploading."
+            "Loads 5 short docs about the author, Chen Wei: his bio, AI work at "
+            "Inside Advisory, Dell internship, final year project, and this RAG "
+            "project itself. The Chat tab then suggests questions to try."
         )
 
     st.markdown("---")
