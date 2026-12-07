@@ -168,12 +168,22 @@ def to_llm_context(chunks: Iterable[RetrievedChunk]) -> str:
 # Selectable pipelines — used by the eval runner, the agent and eval/ablation.py
 # ---------------------------------------------------------------------------
 # All share one signature: fn(query, k, candidate_k) -> list[RetrievedChunk].
-# Default = the best ranking measured by eval/ablation.py on the sample corpus
-# (Hybrid MRR 0.94 vs rerank 0.89). Re-run the ablation when the corpus changes.
+# Default = Hybrid. On the 5-doc sample corpus dense, BM25 and hybrid differ by at
+# most 1 question of 19 (eval/ablation.py), so the choice rests on robustness:
+# hybrid covers both exact-term and paraphrase failure modes. The reranker ranked
+# lower (MRR 0.89 vs 0.94). Re-run the ablation when the corpus changes.
 RERANK_MODE = "Hybrid + rerank"
 DEFAULT_MODE = "Hybrid (dense + BM25)"
+
+
+def _bm25_only(query: str, k: int) -> list[RetrievedChunk]:
+    from .bm25_store import search_bm25   # lazy: bm25_store imports this module
+    return search_bm25(query, k=k)
+
+
 RETRIEVAL_MODES = {
     "Dense only": lambda q, k, candidate_k: retrieve_dense(q, k=k),
+    "BM25 only": lambda q, k, candidate_k: _bm25_only(q, k),
     DEFAULT_MODE: lambda q, k, candidate_k: retrieve_hybrid(q, k=k, candidate_k=candidate_k),
     RERANK_MODE: lambda q, k, candidate_k: retrieve_hybrid_reranked(q, k=k, candidate_k=candidate_k),
 }

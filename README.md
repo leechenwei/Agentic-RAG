@@ -75,7 +75,7 @@ stops being a vibe check and becomes a number you can graph.
 - **User-curated golden dataset** — add Q&A pairs in the UI, JSON export/import for portability
 - **Metrics** — Hit@k, Mean Reciprocal Rank, keyword pass rate, refusal accuracy
 - **Run history** — timestamped, configuration-snapshotted, with deltas vs the previous run highlighted
-- **Pipeline switch** — run the eval as *Dense only*, *Hybrid*, or *Hybrid + rerank*; History records which pipeline produced each score, so a stage's real contribution is one click away
+- **Pipeline switch** — run the eval as *Dense only*, *BM25 only*, *Hybrid*, or *Hybrid + rerank*; History records which pipeline produced each score, so a stage's real contribution is one click away
 - **Chat → answer key in one click** — every chat answer has *➕ Add to answer key*, prefilled with the high-confidence sources it used; you confirm the labels and add the facts it must contain
 - **Faithfulness judge (LLM-as-judge)** — splits each answer into claims and checks every claim against the retrieved text, catching invented facts that keyword checks miss. The judge is checked too: `python -m eval.judge_agreement` scores it against 12 hand-labelled answers (6 with planted hallucinations) — **12/12 agreement** on the last run
 - **Two-stage eval** — fast retrieval-only (free, no LLM calls) + slower agent-end-to-end (uses LLM quota)
@@ -132,32 +132,36 @@ echo "GEMINI_API_KEY=your-key-here" >> .env
 ## Results — what each retrieval stage adds
 
 Measured with `python -m eval.ablation` (no LLM calls) on the 19 answerable
-questions in `eval/golden_dataset.json`. Results are identical across repeated runs.
+questions in `eval/golden_dataset.json`, with 95% bootstrap confidence intervals.
+Results are identical across repeated runs.
 
-| Pipeline | Hit@5 | MRR |
-|---|---|---|
-| Dense only (MiniLM) | 0.95 | 0.95 |
-| Hybrid (dense + BM25, RRF) | **1.00** | **0.94** |
-| Hybrid + BGE rerank | **1.00** | 0.89 |
+| Pipeline | Hit@5 | 95% CI | MRR | 95% CI |
+|---|---|---|---|---|
+| Dense only (MiniLM) | 0.95 | 0.84–1.00 | 0.95 | 0.84–1.00 |
+| BM25 only | 1.00 | 1.00–1.00* | 0.95 | 0.87–1.00 |
+| **Hybrid (dense + BM25, RRF) — default** | 1.00 | 1.00–1.00* | 0.94 | 0.85–1.00 |
+| Hybrid + BGE rerank (optional) | 1.00 | 1.00–1.00* | 0.89 | 0.79–0.97 |
 
-**How these numbers were found — and corrected:**
-1. **First run, one correct file per question:** the reranker scored Hit@5 0.95 and
-   MRR 0.84. Investigation showed that most of its "misses" were correct: the bio
-   and the project docs overlap, and the label accepted only one file.
-2. **Fix: multi-source labels.** Each question now lists *every* file that directly
-   states the answer (`expected_sources`). Rule: a skills list does not count as
-   describing this project. With fair labels, rerank Hit@5 rose to 1.00 and MRR to 0.89.
-3. **Remaining reranker misses are real.** It scores the 256-character child chunk
-   alone, which lacks context: for *"How many database types…?"* it picked
-   *"The assistant supports three workflow categories"*.
-4. **Hypothesis tested and rejected:** reranking on the 1024-character parent text
-   instead made it worse (Hit@5 0.95, MRR 0.85), so the change was not kept.
+\* A bootstrap cannot show uncertainty at 100%. Rule of three: 0 misses in 19 still
+allows a true miss rate up to about 3/19 ≈ 16%.
 
-**Decision:** hybrid search gives the best ranking on this corpus, so **Hybrid is the
-default pipeline** for chat and evaluation. The reranker stays available in the
-pipeline switch: on a larger, less overlapping corpus the result can change, and the
-ablation is how to find out. A side benefit: the 278 MB reranker model no longer loads
-for normal chat, which matters on a ~1 GB free host.
+**What the numbers do and do not show**
+1. **Dense, BM25 and hybrid are statistically tied.** Their intervals overlap almost
+   completely; the differences are one question out of 19. On 5 short documents,
+   finding the right *file* in the top 5 is close to guaranteed.
+2. **The reranker ranks lower** (MRR 0.89). Its first measurement looked worse still
+   (Hit@5 0.95, MRR 0.84) because of label bias: the docs overlap, but each question
+   accepted only one file. Multi-source labels (`expected_sources`) fixed that. The
+   remaining misses are real: it scores a 256-character child chunk without context
+   (for *"How many database types…?"* it picked *"…supports three workflow
+   categories"*). Reranking on the parent text was tested and rejected (MRR 0.85).
+3. **Why Hybrid is the default:** it never lost on Hit@5, and it covers both failure
+   modes — dense misses exact names and numbers, BM25 misses reworded questions. The
+   data here cannot separate it from BM25 alone, so the choice rests on that
+   robustness argument, not on a measured win. The reranker is optional; not loading
+   its 278 MB model also matters on a ~1 GB free host.
+4. **Next:** a larger, harder golden set (reworded and multi-document questions,
+   chunk-level labels) so the methods can actually be separated.
 
 This is the workflow the app exists to teach: measure first, then decide
 whether a component earns its latency.
