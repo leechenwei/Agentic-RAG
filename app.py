@@ -624,6 +624,16 @@ with TAB_EVAL:
                     "On: also calls the LLM per question and checks keyword/refusal."
                 ),
             )
+            judge = st.checkbox(
+                "Also judge faithfulness (+1 LLM call per question)",
+                value=False,
+                disabled=not run_agent_too,
+                help=(
+                    "An LLM judge splits each answer into claims and checks each "
+                    "claim against the retrieved text. Catches invented facts that "
+                    "keyword checks miss."
+                ),
+            )
 
         mode = st.radio(
             "Retrieval pipeline",
@@ -674,6 +684,7 @@ with TAB_EVAL:
                     candidate_k=int(candidate_k),
                     run_agent_too=run_agent_too,
                     mode=mode,
+                    judge=judge and run_agent_too,
                     on_progress=_on_progress,
                 )
             except Exception as e:
@@ -694,7 +705,7 @@ with TAB_EVAL:
             agg = result["aggregate"]
             st.markdown("---")
             st.markdown("### Aggregate metrics")
-            m1, m2, m3, m4 = st.columns(4)
+            m1, m2, m3, m4, m5 = st.columns(5)
             m1.metric(
                 "Hit@k",
                 f"{agg['hit_at_k']:.2%}" if agg.get("hit_at_k") is not None else "—",
@@ -713,6 +724,12 @@ with TAB_EVAL:
                 f"{agg['refusal_acc']:.2%}"
                 if agg.get("refusal_acc") is not None else "—",
             )
+            m5.metric(
+                "Faithfulness",
+                f"{agg['faithfulness']:.2%}"
+                if agg.get("faithfulness") is not None else "—",
+                help="Share of answer claims supported by the retrieved text (LLM judge).",
+            )
 
             st.markdown("### Per-case results")
             rows = []
@@ -725,6 +742,8 @@ with TAB_EVAL:
                     "RR": r["reciprocal_rank"],
                     "keyword_pass": r.get("keyword_pass"),
                     "refusal_pass": r.get("refusal_pass"),
+                    "faithfulness": r.get("faithfulness"),
+                    "unsupported_claims": "; ".join(r.get("unsupported_claims") or []),
                     "top_sources": ", ".join(
                         f"{s['source']}#{s['chunk_index']}"
                         for s in r["retrieved"][:3]
@@ -774,6 +793,7 @@ with TAB_HISTORY:
                 "MRR": _fmt("mrr", kind="num"),
                 "Keyword acc.": _fmt("answer_keyword_acc"),
                 "Refusal acc.": _fmt("refusal_acc"),
+                "Faithfulness": _fmt("faithfulness"),
                 "Elapsed (s)": agg.get("elapsed_seconds"),
             })
         st.dataframe(pd.DataFrame(rows), width="stretch")

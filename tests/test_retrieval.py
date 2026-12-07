@@ -98,3 +98,22 @@ def test_multi_source_labels_and_legacy_field():
     assert _reciprocal_rank(chunks, ["fyp.txt", "bio.txt"]) == 1.0  # bio is also correct
     assert expected_sources({"expected_source": "a.txt"}) == ["a.txt"]   # old JSON
     assert expected_sources({"expected_sources": [], "expected_source": None}) == []
+
+
+def test_faithfulness_score_and_runner_aggregate(monkeypatch):
+    """Offline: fake agent + fake judge. Refusals (no claims) must not count."""
+    import eval.runner as runner
+    from eval.judge import Claim, faithfulness_score
+    from rag.agent import AgentTrace
+
+    assert faithfulness_score([Claim(claim="a", supported=True, evidence="x"),
+                               Claim(claim="b", supported=False, evidence="")]) == 0.5
+    assert faithfulness_score([]) is None
+
+    monkeypatch.setattr(runner, "run_agent", lambda q, mode: AgentTrace(answer=f"ans {q}"))
+    scores = {"q1": 1.0, "q2": 0.5, "q3": None}   # q3 = refusal, no claims
+    monkeypatch.setattr(runner, "judge_faithfulness",
+                        lambda q, ctx, a: {"score": scores[q], "claims": [], "unsupported": []})
+    cases = [{"question": q, "expected_sources": [], "expected_keywords": []} for q in scores]
+    agg = runner.run_evaluation(cases, run_agent_too=True, judge=True)["aggregate"]
+    assert agg["faithfulness"] == 0.75

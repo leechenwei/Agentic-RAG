@@ -10,7 +10,7 @@ stops being a vibe check and becomes a number you can graph.
 
 > **The interview question this answers:** *"How do you make sure the RAG
 > stays relevant as you tune chunking, embeddings, prompts, or models?"*
-> You curate a golden dataset, you measure Hit@k / MRR / answer keywords / refusals on
+> You curate a golden dataset, you measure Hit@k / MRR / answer keywords / refusals / faithfulness on
 > every change, and you persist runs to a history that highlights
 > regressions. **This app makes that workflow visible to users.**
 
@@ -77,6 +77,7 @@ stops being a vibe check and becomes a number you can graph.
 - **Run history** — timestamped, configuration-snapshotted, with deltas vs the previous run highlighted
 - **Pipeline switch** — run the eval as *Dense only*, *Hybrid*, or *Hybrid + rerank*; History records which pipeline produced each score, so a stage's real contribution is one click away
 - **Chat → answer key in one click** — every chat answer has *➕ Add to answer key*, prefilled with the high-confidence sources it used; you confirm the labels and add the facts it must contain
+- **Faithfulness judge (LLM-as-judge)** — splits each answer into claims and checks every claim against the retrieved text, catching invented facts that keyword checks miss. The judge is checked too: `python -m eval.judge_agreement` scores it against 12 hand-labelled answers (6 with planted hallucinations) — **12/12 agreement** on the last run
 - **Two-stage eval** — fast retrieval-only (free, no LLM calls) + slower agent-end-to-end (uses LLM quota)
 
 ### Privacy + deploy
@@ -257,7 +258,7 @@ Tool-calling turns can't be safely streamed — partial function-call structured
 
 ## What's next
 
-- LLM-as-judge faithfulness scoring (RAGAS-style)
+- A larger judge-agreement set labelled from real chat answers
 - Adaptive routing — skip retrieval entirely for trivial queries
 - MCP server wrapping the `retrieve` tool
 - Multi-provider LLM abstraction (OpenAI / Claude alongside Gemini)

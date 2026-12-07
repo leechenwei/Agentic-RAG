@@ -20,9 +20,10 @@ from __future__ import annotations
 import time
 from typing import Callable
 
+from eval.judge import judge_faithfulness
 from rag.agent import run_agent
 from eval.dataset_store import expected_sources
-from rag.retriever import DEFAULT_MODE, RETRIEVAL_MODES, RetrievedChunk
+from rag.retriever import DEFAULT_MODE, RETRIEVAL_MODES, RetrievedChunk, to_llm_context
 
 REFUSAL_PHRASES = ("don't know", "do not know", "no information", "cannot",
                    "not in", "isn't in", "not provided")
@@ -63,6 +64,7 @@ def run_evaluation(
     candidate_k: int = 20,
     run_agent_too: bool = True,
     mode: str = DEFAULT_MODE,
+    judge: bool = False,
     on_progress: Callable[[int, int, dict], None] | None = None,
 ) -> dict:
     """Evaluate the RAG pipeline against a golden dataset.
@@ -76,6 +78,9 @@ def run_evaluation(
                      scoring. Set False for fast retrieval-only eval.
       mode: key of RETRIEVAL_MODES — which retrieval pipeline to evaluate.
             The agent uses the same pipeline, so answer metrics follow it too.
+      judge: if True (and run_agent_too), an LLM judge scores faithfulness:
+             the share of answer claims supported by the retrieved context.
+             One extra LLM call per answered question.
       on_progress: optional callback(idx, total, per_case_result) for UI updates.
 
     Returns:
@@ -92,6 +97,7 @@ def run_evaluation(
     refusal_ok = 0
     refusal_cases = 0
     answer_cases = 0
+    faith_scores: list[float] = []
 
     for idx, case in enumerate(cases):
         question = case["question"]
@@ -124,6 +130,9 @@ def run_evaluation(
         keyword_pass: bool | None = None
         refusal_pass: bool | None = None
         agent_error: str | None = None
+        faithfulness: float | None = None
+        unsupported: list[str] = []
+        judge_error: str | None = None
         if run_agent_too:
             try:
                 trace = run_agent(question, mode=mode)
@@ -146,6 +155,21 @@ def run_evaluation(
                     if kok:
                         answer_ok += 1
 
+                # Judge against the exact context the agent saw. A refusal has
+                # no claims, so it scores None and does not count.
+                if judge:
+                    try:
+                        verdict = judge_faithfulness(
+                            question, to_llm_context(trace.all_chunks), agent_answer
+                        )
+                    except Exception as e:
+                        judge_error = str(e)
+                    else:
+                        faithfulness = verdict["score"]
+                        unsupported = verdict["unsupported"]
+                        if faithfulness is not None:
+                            faith_scores.append(faithfulness)
+
         result = {
             "id": case.get("id"),
             "question": question,
@@ -160,6 +184,9 @@ def run_evaluation(
             "keyword_pass": keyword_pass,
             "refusal_pass": refusal_pass,
             "agent_error": agent_error,
+            "faithfulness": round(faithfulness, 4) if faithfulness is not None else None,
+            "unsupported_claims": unsupported,
+            "judge_error": judge_error,
         }
         per_case.append(result)
         if on_progress:
@@ -174,6 +201,7 @@ def run_evaluation(
         "mrr": round(mrr_sum / positive_cases, 4) if positive_cases else None,
         "answer_keyword_acc": round(answer_ok / answer_cases, 4) if answer_cases else None,
         "refusal_acc": round(refusal_ok / refusal_cases, 4) if refusal_cases else None,
+        "faithfulness": round(sum(faith_scores) / len(faith_scores), 4) if faith_scores else None,
         "elapsed_seconds": round(time.time() - started, 2),
     }
     return {
@@ -184,5 +212,6 @@ def run_evaluation(
             "candidate_k": candidate_k,
             "run_agent_too": run_agent_too,
             "mode": mode,
+            "judge": judge,
         },
     }

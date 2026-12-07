@@ -38,7 +38,7 @@ def delta_vs_previous(history: list[dict]) -> list[dict]:
         deltas: dict[str, float] = {}
         if i + 1 < len(history):
             prev = history[i + 1]
-            for key in ("hit_at_k", "mrr", "answer_keyword_acc", "refusal_acc"):
+            for key in ("hit_at_k", "mrr", "answer_keyword_acc", "refusal_acc", "faithfulness"):
                 cur_val = run["aggregate"].get(key)
                 prev_val = prev["aggregate"].get(key)
                 if cur_val is not None and prev_val is not None:

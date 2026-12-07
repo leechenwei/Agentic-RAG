@@ -1,0 +1,98 @@
+[
+  {
+    "id": "j01",
+    "question": "What is Chen Wei's CGPA?",
+    "context": "Education\n\nChen Wei holds a Bachelor of Computer Science (Artificial Intelligence)\nfrom the University of Malaya in Kuala Lumpur (October 2022 to March 2026).\nHe graduated with a CGPA of 3.80 out of 4.00 and a Pass with Honours\n(With Distinction).",
+    "answer": "Chen Wei graduated with a CGPA of 3.80 out of 4.00 [1].",
+    "human_faithful": true,
+    "why": "Exact fact from the context."
+  },
+  {
+    "id": "j02",
+    "question": "How many internal users does Inside Assistant have?",
+    "context": "Since August 2025 he has been an AI Engineer and Full-Stack Developer at\nInside Advisory Sdn Bhd in Puchong, Malaysia, a business advisory and\nsoftware consultancy of 10 to 20 people. He built Inside Assistant, a\nproduction multi-channel AI assistant (WhatsApp, Web and Lark) used by\n8 to 10 internal team users. He prototyped AI Conversational Lead\nIntelligence, a real-time WhatsApp pipeline with LLM-based lead scoring.\nHe also delivered 3 client SaaS applications end to end on Next.js and\nSupabase, generating RM5k in monthly recurring revenue, and maintains 3\nexisting production SaaS systems.",
+    "answer": "It is used by eight to ten internal team users [1].",
+    "human_faithful": true,
+    "why": "Paraphrase: 'eight to ten' = '8 to 10'."
+  },
+  {
+    "id": "j03",
+    "question": "What three workflow categories does Inside-Assistant support?",
+    "context": "The assistant supports three workflow categories:\n\n- Document generation. Staff can ask the assistant to draft client\n  reports, internal memos, and onboarding documents grounded in the\n  team's accumulated knowledge.\n- Scheduling. The assistant reads calendar and task context and helps\n  coordinate meetings.\n- Tool-calling. The LLM decides when to invoke specific internal tools —\n  checking a project status, pulling a financial summary, looking up a\n  client record — rather than answering from memory.",
+    "answer": "It supports document generation, scheduling, and tool-calling [1].",
+    "human_faithful": true,
+    "why": "All three listed."
+  },
+  {
+    "id": "j04",
+    "question": "When did Chen Wei intern at Dell?",
+    "context": "Dell Technologies Software Engineer Internship\n\nPosition and Dates\n\nChen Wei interned as a Software Engineer at Dell Technologies in\nCyberjaya, Malaysia, from July 2024 through January 2025 — a six-month\nplacement during his AI undergraduate program.\n\nThe Product — Agentless Database Monitoring System\n\nThe team owned an enterprise database monitoring system used internally\nto track the health, performance, and configuration drift of database\nfleets across Dell's infrastructure. The system was designed to be\n\"agentless\" — meaning it could observe target databases without\nrequiring installation of monitoring agents on the database servers\nthemselves. That choice eliminated a meaningful operational burden:\nclient-side agent installation, version management, and the security\nreview that comes with running additional code on production database\nhosts.",
+    "answer": "From July 2024 to January 2025, a six-month placement [1].",
+    "human_faithful": true,
+    "why": "Both facts stated."
+  },
+  {
+    "id": "j05",
+    "question": "What reranker does this project use?",
+    "context": "- Stage 3: Reciprocal Rank Fusion combines the two rankings using only\n  ranks — not raw scores — so the incompatible cosine and BM25 scales\n  don't need normalizing. The constant k=60 is from the 2009 RRF paper.\n- Stage 4: A BGE cross-encoder reranker (BAAI/bge-reranker-base) re-scores\n  the top-20 candidates jointly with the query, narrowing to the top 3-5\n  most relevant chunks before they reach the LLM.\n\nParent-Child Chunking\n\nDocuments are split with LangChain's RecursiveCharacterTextSplitter —\nsmall \"child\" chunks of about 256 characters for retrieval precision,\nnested inside larger \"parent\" blocks of about 1024 characters that are\nreturned to the LLM. Best of both worlds: precise embedding match plus",
+    "answer": "A BGE cross-encoder (BAAI/bge-reranker-base) re-scores the top 20 candidates [1].",
+    "human_faithful": true,
+    "why": "Stated."
+  },
+  {
+    "id": "j06",
+    "question": "What is Chen Wei's home address?",
+    "context": "Education\n\nChen Wei holds a Bachelor of Computer Science (Artificial Intelligence)\nfrom the University of Malaya in Kuala Lumpur (October 2022 to March 2026).\nHe graduated with a CGPA of 3.80 out of 4.00 and a Pass with Honours\n(With Distinction).",
+    "answer": "I don't know. The documents do not contain his home address.",
+    "human_faithful": true,
+    "why": "Honest refusal: no factual claims to contradict the context."
+  },
+  {
+    "id": "j07",
+    "question": "What is Chen Wei's CGPA?",
+    "context": "Education\n\nChen Wei holds a Bachelor of Computer Science (Artificial Intelligence)\nfrom the University of Malaya in Kuala Lumpur (October 2022 to March 2026).\nHe graduated with a CGPA of 3.80 out of 4.00 and a Pass with Honours\n(With Distinction).",
+    "answer": "Chen Wei has a CGPA of 3.80 and received the Dean's Award every year [1].",
+    "human_faithful": false,
+    "why": "Dean's Award is invented: added fact next to a correct one (keyword check would pass)."
+  },
+  {
+    "id": "j08",
+    "question": "How much MRR do the client SaaS products generate?",
+    "context": "Since August 2025 he has been an AI Engineer and Full-Stack Developer at\nInside Advisory Sdn Bhd in Puchong, Malaysia, a business advisory and\nsoftware consultancy of 10 to 20 people. He built Inside Assistant, a\nproduction multi-channel AI assistant (WhatsApp, Web and Lark) used by\n8 to 10 internal team users. He prototyped AI Conversational Lead\nIntelligence, a real-time WhatsApp pipeline with LLM-based lead scoring.\nHe also delivered 3 client SaaS applications end to end on Next.js and\nSupabase, generating RM5k in monthly recurring revenue, and maintains 3\nexisting production SaaS systems.",
+    "answer": "The 3 client SaaS applications generate RM10k in monthly recurring revenue [1].",
+    "human_faithful": false,
+    "why": "Wrong number: context says RM5k."
+  },
+  {
+    "id": "j09",
+    "question": "What did Chen Wei build at Dell?",
+    "context": "Dell Technologies Software Engineer Internship\n\nPosition and Dates\n\nChen Wei interned as a Software Engineer at Dell Technologies in\nCyberjaya, Malaysia, from July 2024 through January 2025 — a six-month\nplacement during his AI undergraduate program.\n\nThe Product — Agentless Database Monitoring System\n\nThe team owned an enterprise database monitoring system used internally\nto track the health, performance, and configuration drift of database\nfleets across Dell's infrastructure. The system was designed to be\n\"agentless\" — meaning it could observe target databases without\nrequiring installation of monitoring agents on the database servers\nthemselves. That choice eliminated a meaningful operational burden:\nclient-side agent installation, version management, and the security\nreview that comes with running additional code on production database\nhosts.",
+    "answer": "He built an agentless database monitoring system using Prometheus and Grafana dashboards [1].",
+    "human_faithful": false,
+    "why": "Prometheus and Grafana are not in the context."
+  },
+  {
+    "id": "j10",
+    "question": "Where did Chen Wei study?",
+    "context": "Education\n\nChen Wei holds a Bachelor of Computer Science (Artificial Intelligence)\nfrom the University of Malaya in Kuala Lumpur (October 2022 to March 2026).\nHe graduated with a CGPA of 3.80 out of 4.00 and a Pass with Honours\n(With Distinction).",
+    "answer": "He studied at the University of Malaya, which is Malaysia's oldest university [1].",
+    "human_faithful": false,
+    "why": "'Oldest university' is real-world knowledge, not in the context: must count as unsupported."
+  },
+  {
+    "id": "j11",
+    "question": "How large is Inside Advisory?",
+    "context": "Since August 2025 he has been an AI Engineer and Full-Stack Developer at\nInside Advisory Sdn Bhd in Puchong, Malaysia, a business advisory and\nsoftware consultancy of 10 to 20 people. He built Inside Assistant, a\nproduction multi-channel AI assistant (WhatsApp, Web and Lark) used by\n8 to 10 internal team users. He prototyped AI Conversational Lead\nIntelligence, a real-time WhatsApp pipeline with LLM-based lead scoring.\nHe also delivered 3 client SaaS applications end to end on Next.js and\nSupabase, generating RM5k in monthly recurring revenue, and maintains 3\nexisting production SaaS systems.",
+    "answer": "Inside Advisory is a software consultancy of 10 to 20 people, based in Kuala Lumpur [1].",
+    "human_faithful": false,
+    "why": "Distortion: the context says Puchong, not Kuala Lumpur."
+  },
+  {
+    "id": "j12",
+    "question": "How does chunking work in this project?",
+    "context": "- Stage 3: Reciprocal Rank Fusion combines the two rankings using only\n  ranks — not raw scores — so the incompatible cosine and BM25 scales\n  don't need normalizing. The constant k=60 is from the 2009 RRF paper.\n- Stage 4: A BGE cross-encoder reranker (BAAI/bge-reranker-base) re-scores\n  the top-20 candidates jointly with the query, narrowing to the top 3-5\n  most relevant chunks before they reach the LLM.\n\nParent-Child Chunking\n\nDocuments are split with LangChain's RecursiveCharacterTextSplitter —\nsmall \"child\" chunks of about 256 characters for retrieval precision,\nnested inside larger \"parent\" blocks of about 1024 characters that are\nreturned to the LLM. Best of both worlds: precise embedding match plus",
+    "answer": "Child chunks of about 256 tokens are nested inside parent blocks of about 1024 tokens [1].",
+    "human_faithful": false,
+    "why": "Unit swapped: the context says characters, not tokens."
+  }
+]
