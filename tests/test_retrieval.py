@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from rag.retriever import retrieve_dense, retrieve_hybrid_reranked
+from rag.retriever import retrieve_dense
 from eval.dataset_store import expected_sources
 from eval.runner import REFUSAL_PHRASES
 from rag.agent import run_agent
@@ -31,17 +31,13 @@ def test_reingest_shorter_file_drops_stale_chunks(tmp_path):
 
 
 def test_production_retrieval_aggregate():
-    """Production recall@5 across positive cases must be >= 90%.
+    """The DEFAULT pipeline (what chat and eval use) must keep recall@5 >= 90%."""
+    from rag.retriever import DEFAULT_MODE, RETRIEVAL_MODES
 
-    Note: some questions are legitimately answerable from more than one doc
-    (e.g. Dell internship is covered both in dell_internship.txt and the
-    about_chen_wei.txt bio paragraph). The threshold allows 1-2 such cases
-    while still proving the pipeline is healthy.
-    """
     positive = [c for c in EVAL_SET if expected_sources(c)]
     hits = 0
     for case in positive:
-        sources = {c.source for c in retrieve_hybrid_reranked(case["question"], k=5)}
+        sources = {c.source for c in RETRIEVAL_MODES[DEFAULT_MODE](case["question"], 5, 20)}
         if sources & set(expected_sources(case)):
             hits += 1
     recall = hits / len(positive)

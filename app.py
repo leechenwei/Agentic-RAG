@@ -61,7 +61,7 @@ from eval.history import delta_vs_previous, load_history, record_run
 from eval.runner import run_evaluation
 from rag.agent import run_agent_stream
 from rag.ingest import ingest_directory, ingest_file
-from rag.retriever import DEFAULT_MODE, RETRIEVAL_MODES, delete_source, list_sources
+from rag.retriever import DEFAULT_MODE, RERANK_MODE, RETRIEVAL_MODES, delete_source, list_sources
 from rag.session import (
     MissingAPIKey,
     get_api_key,
@@ -305,9 +305,16 @@ with TAB_CHAT:
                     seen_keys.add(key)
                     unique_chunks.append(c)
 
-                top_tier = [c for c in unique_chunks if c.score >= 0.7]
-                mid_tier = [c for c in unique_chunks if 0.4 <= c.score < 0.7]
-                low_tier = [c for c in unique_chunks if c.score < 0.4]
+                if DEFAULT_MODE == RERANK_MODE:
+                    # Reranker scores are calibrated relevance in [0, 1].
+                    top_tier = [c for c in unique_chunks if c.score >= 0.7]
+                    mid_tier = [c for c in unique_chunks if 0.4 <= c.score < 0.7]
+                    low_tier = [c for c in unique_chunks if c.score < 0.4]
+                else:
+                    # RRF scores (~0.01-0.03) only order results; tier by rank.
+                    top_tier, mid_tier, low_tier = (
+                        unique_chunks[:3], unique_chunks[3:6], unique_chunks[6:]
+                    )
 
                 st.markdown("---")
 
@@ -315,11 +322,11 @@ with TAB_CHAT:
                 if top_tier:
                     st.markdown(
                         f"**📖 Sources used to ground this answer** "
-                        f"({len(top_tier)} high-confidence)"
+                        f"({len(top_tier)} " + ("high-confidence)" if DEFAULT_MODE == RERANK_MODE else "top-ranked)")
                     )
                     for i, c in enumerate(top_tier, 1):
                         st.markdown(
-                            f"**`[{i}]`** 🟢 **{c.cite()}** · reranker score `{c.score:.3f}`"
+                            f"**`[{i}]`** 🟢 **{c.cite()}** · score `{c.score:.3f}`"
                         )
                         st.markdown(
                             f"> {c.parent_text[:300].strip()}"
@@ -361,10 +368,8 @@ with TAB_CHAT:
                             f"· {call['n_results']} chunks retrieved"
                         )
 
-            # Same 0.7 cut as the "high-confidence" tier above.
-            answer_sources = list(dict.fromkeys(
-                c.source for c in (trace.all_chunks if trace else []) if c.score >= 0.7
-            ))
+            # Draft labels = the sources shown as "used" above; the user confirms them.
+            answer_sources = list(dict.fromkeys(c.source for c in top_tier)) if trace else []
             # Index this assistant message will have once both turns are appended.
             _add_case_popover(len(history) + 1, question, answer_sources)
 

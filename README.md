@@ -39,7 +39,7 @@ stops being a vibe check and becomes a number you can graph.
                   │                                 │
                   │  Dense  ┐                       │
                   │  (Chroma + MiniLM 384-d)        │
-                  │         ├─► RRF fuse ─► Rerank  │
+                  │         ├─► RRF fuse ─►(Rerank) │
                   │  BM25   ┘   (k=60)     (BGE)    │
                   │  (rag/bm25_store.py)            │
                   │                                 │
@@ -61,7 +61,7 @@ stops being a vibe check and becomes a number you can graph.
 
 ### Retrieval
 - **Hybrid search** — dense vector (ChromaDB + `all-MiniLM-L6-v2`, 384 dims) + BM25 lexical, fused via Reciprocal Rank Fusion (k=60)
-- **Cross-encoder reranker** — `BAAI/bge-reranker-base` re-scores the top-20 candidates jointly with the query, narrowing to top-K most relevant
+- **Cross-encoder reranker (optional)** — `BAAI/bge-reranker-base` re-scores the top-20 candidates jointly with the query. **Off by default:** on the sample corpus it ranks below plain hybrid (see Results), so the default pipeline is Hybrid; the reranker stays one switch away for corpora where it wins
 - **Parent-child chunking** — small children for retrieval precision (256 characters, ~64 tokens), larger parents for LLM context (1024 characters, ~256 tokens), via LangChain's `RecursiveCharacterTextSplitter`
 - **HNSW index** with cosine similarity for sub-millisecond ANN
 
@@ -153,9 +153,11 @@ questions in `eval/golden_dataset.json`. Results are identical across repeated r
 4. **Hypothesis tested and rejected:** reranking on the 1024-character parent text
    instead made it worse (Hit@5 0.95, MRR 0.85), so the change was not kept.
 
-**Conclusion on this corpus:** hybrid search gives the best ranking; the reranker does
-not earn its latency here. On a larger, less overlapping corpus that can change —
-which is exactly why the pipeline is switchable and measured, not assumed.
+**Decision:** hybrid search gives the best ranking on this corpus, so **Hybrid is the
+default pipeline** for chat and evaluation. The reranker stays available in the
+pipeline switch: on a larger, less overlapping corpus the result can change, and the
+ablation is how to find out. A side benefit: the 278 MB reranker model no longer loads
+for normal chat, which matters on a ~1 GB free host.
 
 This is the workflow the app exists to teach: measure first, then decide
 whether a component earns its latency.
