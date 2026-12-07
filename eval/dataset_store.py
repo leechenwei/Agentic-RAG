@@ -1,7 +1,7 @@
 """Per-session golden Q&A dataset.
 
 Each case the user labels:
-    {"id", "question", "expected_source" (or None),
+    {"id", "question", "expected_sources" (list; empty for refusal cases),
      "expected_keywords", "expect_refusal"}
 
 Dataset lives in the per-session state (rag/session.py), so different users
@@ -19,6 +19,15 @@ from typing import Iterable
 from rag.session import get_session
 
 
+def expected_sources(case: dict) -> list[str]:
+    """Every file that directly answers the case. Reads the legacy single
+    `expected_source` field too, so old exported JSON still works."""
+    sources = case.get("expected_sources")
+    if sources is None:
+        sources = [case.get("expected_source")]
+    return [s for s in sources if s]
+
+
 def load_dataset() -> list[dict]:
     """Return the current session's eval dataset (list of case dicts)."""
     return get_session().get("golden_dataset", [])
@@ -31,7 +40,7 @@ def save_dataset(cases: list[dict]) -> None:
 
 def add_case(
     question: str,
-    expected_source: str | None = None,
+    expected_sources: Iterable[str] | None = None,
     expected_keywords: Iterable[str] | None = None,
     expect_refusal: bool = False,
 ) -> dict:
@@ -40,7 +49,7 @@ def add_case(
     case = {
         "id": uuid.uuid4().hex[:8],
         "question": question.strip(),
-        "expected_source": expected_source or None,
+        "expected_sources": [s.strip() for s in (expected_sources or []) if s.strip()],
         "expected_keywords": [k.strip() for k in (expected_keywords or []) if k.strip()],
         "expect_refusal": bool(expect_refusal),
     }
@@ -77,7 +86,7 @@ def import_from_json(payload: list[dict]) -> int:
         normalized.append({
             "id": c.get("id") or uuid.uuid4().hex[:8],
             "question": str(c["question"]).strip(),
-            "expected_source": c.get("expected_source") or None,
+            "expected_sources": expected_sources(c),
             "expected_keywords": list(c.get("expected_keywords", [])),
             "expect_refusal": bool(c.get("expect_refusal", False)),
         })

@@ -21,6 +21,7 @@ import time
 from typing import Callable
 
 from rag.agent import run_agent
+from eval.dataset_store import expected_sources
 from rag.retriever import DEFAULT_MODE, RETRIEVAL_MODES, RetrievedChunk
 
 REFUSAL_PHRASES = ("don't know", "do not know", "no information", "cannot",
@@ -31,18 +32,15 @@ REFUSAL_PHRASES = ("don't know", "do not know", "no information", "cannot",
 # Per-case scoring helpers
 # ---------------------------------------------------------------------------
 
-def _hit_at_k(chunks: list[RetrievedChunk], expected_source: str | None) -> int:
-    if not expected_source:
-        return 0
-    return 1 if any(c.source == expected_source for c in chunks) else 0
+def _hit_at_k(chunks: list[RetrievedChunk], expected: list[str]) -> int:
+    """1 if any chunk comes from ANY of the acceptable sources."""
+    return 1 if any(c.source in expected for c in chunks) else 0
 
 
-def _reciprocal_rank(chunks: list[RetrievedChunk], expected_source: str | None) -> float:
+def _reciprocal_rank(chunks: list[RetrievedChunk], expected: list[str]) -> float:
     """1 / rank_of_first_match (1-indexed). 0 if no match."""
-    if not expected_source:
-        return 0.0
     for i, c in enumerate(chunks, start=1):
-        if c.source == expected_source:
+        if c.source in expected:
             return 1.0 / i
     return 0.0
 
@@ -70,7 +68,7 @@ def run_evaluation(
     """Evaluate the RAG pipeline against a golden dataset.
 
     Args:
-      cases: list of dicts with question / expected_source / expected_keywords /
+      cases: list of dicts with question / expected_sources / expected_keywords /
              expect_refusal.
       top_k: number of chunks to consider when computing Hit@k / MRR.
       candidate_k: candidates per retriever before fusion (for the production pipeline).
@@ -97,7 +95,7 @@ def run_evaluation(
 
     for idx, case in enumerate(cases):
         question = case["question"]
-        expected_source = case.get("expected_source")
+        expected = expected_sources(case)
         expected_keywords = case.get("expected_keywords") or []
         expect_refusal = bool(case.get("expect_refusal"))
 
@@ -110,9 +108,9 @@ def run_evaluation(
         else:
             retrieval_error = None
 
-        hit = _hit_at_k(chunks, expected_source)
-        rr = _reciprocal_rank(chunks, expected_source)
-        if expected_source:
+        hit = _hit_at_k(chunks, expected)
+        rr = _reciprocal_rank(chunks, expected)
+        if expected:
             hits += hit
             mrr_sum += rr
 
@@ -151,11 +149,11 @@ def run_evaluation(
         result = {
             "id": case.get("id"),
             "question": question,
-            "expected_source": expected_source,
+            "expected_sources": expected,
             "expected_keywords": expected_keywords,
             "expect_refusal": expect_refusal,
-            "hit_at_k": hit if expected_source else None,
-            "reciprocal_rank": round(rr, 4) if expected_source else None,
+            "hit_at_k": hit if expected else None,
+            "reciprocal_rank": round(rr, 4) if expected else None,
             "retrieved": retrieved_sources,
             "retrieval_error": retrieval_error,
             "agent_answer": agent_answer,
@@ -167,7 +165,7 @@ def run_evaluation(
         if on_progress:
             on_progress(idx + 1, n, result)
 
-    positive_cases = sum(1 for c in cases if c.get("expected_source"))
+    positive_cases = sum(1 for c in cases if expected_sources(c))
     aggregate = {
         "n_cases": n,
         "n_positive": positive_cases,

@@ -50,6 +50,7 @@ APP_BUILD = _get_build_info()
 
 from eval.dataset_store import (
     add_case,
+    expected_sources,
     delete_case,
     import_from_json,
     load_dataset,
@@ -446,7 +447,7 @@ with TAB_DATASET:
                 st.error(f"Failed to load samples: {e}")
     with col_smp_cap:
         st.caption(
-            "Loads 19 hand-labeled cases covering the bundled sample docs "
+            "Loads 21 hand-labeled cases covering the bundled sample docs "
             "(positive + multi-hop + refusal). Pairs with **Load sample docs** "
             "in the Knowledge Base tab for an instant working demo."
         )
@@ -457,8 +458,8 @@ with TAB_DATASET:
         with st.form("add_case_form", clear_on_submit=True):
             q = st.text_area("Question", placeholder="e.g., What is HNSW?")
             es = st.text_input(
-                "Expected source filename (optional)",
-                placeholder="e.g., vector_db_overview.txt — leave blank for refusal cases",
+                "Expected source filename(s) (comma-separated, optional)",
+                placeholder="e.g., vector_db_overview.txt, faq.md — every file that directly answers it; blank for refusal cases",
             )
             ek = st.text_input(
                 "Expected keywords (comma-separated)",
@@ -474,7 +475,7 @@ with TAB_DATASET:
                     st.error("Question is required.")
                 else:
                     keywords = [k.strip() for k in ek.split(",") if k.strip()]
-                    case = add_case(q, es.strip() or None, keywords, er)
+                    case = add_case(q, es.split(","), keywords, er)
                     st.success(f"Added case {case['id']}: {case['question'][:60]}")
                     st.rerun()
 
@@ -516,8 +517,8 @@ with TAB_DATASET:
                     label = "🔴 refusal" if case["expect_refusal"] else "🟢 positive"
                     st.markdown(f"**{label}** · `{case['id']}` · {case['question']}")
                     parts = []
-                    if case["expected_source"]:
-                        parts.append(f"source: `{case['expected_source']}`")
+                    if expected_sources(case):
+                        parts.append("source: " + ", ".join(f"`{s}`" for s in expected_sources(case)))
                     if case["expected_keywords"]:
                         parts.append(
                             "keywords: " + ", ".join(
@@ -660,10 +661,9 @@ with TAB_EVAL:
                 rows.append({
                     "id": r.get("id"),
                     "question": r["question"],
-                    "expected_source": r.get("expected_source") or "—",
-                    "Hit@k": r["hit_at_k"] if r["hit_at_k"] is not None else "—",
-                    "RR": r["reciprocal_rank"]
-                          if r["reciprocal_rank"] is not None else "—",
+                    "expected_sources": ", ".join(r.get("expected_sources") or []) or "—",
+                    "Hit@k": r["hit_at_k"],   # None for refusal cases; a "—" string broke Arrow
+                    "RR": r["reciprocal_rank"],
                     "keyword_pass": r.get("keyword_pass"),
                     "refusal_pass": r.get("refusal_pass"),
                     "top_sources": ", ".join(

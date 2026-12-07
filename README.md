@@ -130,24 +130,30 @@ echo "GEMINI_API_KEY=your-key-here" >> .env
 ## Results — what each retrieval stage adds
 
 Measured with `python -m eval.ablation` (no LLM calls) on the 19 answerable
-questions in `eval/golden_dataset.json`:
+questions in `eval/golden_dataset.json`. Results are identical across repeated runs.
 
 | Pipeline | Hit@5 | MRR |
 |---|---|---|
 | Dense only (MiniLM) | 0.95 | 0.95 |
-| Hybrid (dense + BM25, RRF) | **1.00** | 0.94 |
-| Hybrid + BGE rerank | 0.95 | 0.84 |
+| Hybrid (dense + BM25, RRF) | **1.00** | **0.94** |
+| Hybrid + BGE rerank | **1.00** | 0.89 |
 
-**Honest reading:**
-- BM25 lifts Hit@5 to 1.00: hybrid finds the right document for every question.
-- The reranker *lowers* MRR on this set. For 5 questions its top hit is a
-  different file. Those files overlap on purpose: `about_chen_wei.txt` is a bio
-  that summarizes every project, and the project docs mention each other. The
-  golden set allows only **one** expected source per question, so the metric
-  counts a correct answer from an overlapping file as a miss.
-- Lesson: the eval is only as good as its labels. Next step is
-  multi-source labels (`expected_sources: [...]`) and a larger corpus where
-  dense retrieval is not already near the ceiling.
+**How these numbers were found — and corrected:**
+1. **First run, one correct file per question:** the reranker scored Hit@5 0.95 and
+   MRR 0.84. Investigation showed that most of its "misses" were correct: the bio
+   and the project docs overlap, and the label accepted only one file.
+2. **Fix: multi-source labels.** Each question now lists *every* file that directly
+   states the answer (`expected_sources`). Rule: a skills list does not count as
+   describing this project. With fair labels, rerank Hit@5 rose to 1.00 and MRR to 0.89.
+3. **Remaining reranker misses are real.** It scores the 256-character child chunk
+   alone, which lacks context: for *"How many database types…?"* it picked
+   *"The assistant supports three workflow categories"*.
+4. **Hypothesis tested and rejected:** reranking on the 1024-character parent text
+   instead made it worse (Hit@5 0.95, MRR 0.85), so the change was not kept.
+
+**Conclusion on this corpus:** hybrid search gives the best ranking; the reranker does
+not earn its latency here. On a larger, less overlapping corpus that can change —
+which is exactly why the pipeline is switchable and measured, not assumed.
 
 This is the workflow the app exists to teach: measure first, then decide
 whether a component earns its latency.

@@ -12,6 +12,7 @@ from __future__ import annotations
 import pytest
 
 from rag.retriever import retrieve_dense, retrieve_hybrid_reranked
+from eval.dataset_store import expected_sources
 from eval.runner import REFUSAL_PHRASES
 from rag.agent import run_agent
 from rag.ingest import ingest_file
@@ -37,11 +38,11 @@ def test_production_retrieval_aggregate():
     about_chen_wei.txt bio paragraph). The threshold allows 1-2 such cases
     while still proving the pipeline is healthy.
     """
-    positive = [c for c in EVAL_SET if c["expected_source"]]
+    positive = [c for c in EVAL_SET if expected_sources(c)]
     hits = 0
     for case in positive:
         sources = {c.source for c in retrieve_hybrid_reranked(case["question"], k=5)}
-        if case["expected_source"] in sources:
+        if sources & set(expected_sources(case)):
             hits += 1
     recall = hits / len(positive)
     assert recall >= 0.90, f"Production recall@5 = {recall:.2f}, below 0.90 threshold"
@@ -49,11 +50,11 @@ def test_production_retrieval_aggregate():
 
 def test_dense_only_recall_baseline():
     """Dense-only baseline — must stay >= 70% so we can show the lift from hybrid+rerank."""
-    positive = [c for c in EVAL_SET if c["expected_source"]]
+    positive = [c for c in EVAL_SET if expected_sources(c)]
     hits = 0
     for case in positive:
         sources = {c.source for c in retrieve_dense(case["question"], k=4)}
-        if case["expected_source"] in sources:
+        if sources & set(expected_sources(case)):
             hits += 1
     recall = hits / len(positive)
     assert recall >= 0.7, f"Dense recall@4 = {recall:.2f}, below 0.7 baseline"
@@ -85,3 +86,15 @@ def test_eval_records_each_retrieval_mode():
         result = run_evaluation(EVAL_SET[:3], mode=mode, run_agent_too=False)
         assert result["config"]["mode"] == mode
         assert result["aggregate"]["hit_at_k"] is not None
+
+
+def test_multi_source_labels_and_legacy_field():
+    from eval.runner import _hit_at_k, _reciprocal_rank
+    from rag.retriever import RetrievedChunk
+
+    chunks = [RetrievedChunk("t", "p", src, 0, 0, 0.0) for src in ("bio.txt", "fyp.txt")]
+    assert _hit_at_k(chunks, ["fyp.txt", "bio.txt"]) == 1
+    assert _reciprocal_rank(chunks, ["fyp.txt"]) == 0.5          # 2nd place
+    assert _reciprocal_rank(chunks, ["fyp.txt", "bio.txt"]) == 1.0  # bio is also correct
+    assert expected_sources({"expected_source": "a.txt"}) == ["a.txt"]   # old JSON
+    assert expected_sources({"expected_sources": [], "expected_source": None}) == []
