@@ -7,7 +7,7 @@ The LLM is given a `retrieve` tool and decides:
   - WHEN it has enough context to answer
 
 Retrieval pipeline used by the tool:
-  hybrid (dense + BM25 + RRF)  →  rerank (BGE cross-encoder)  →  return PARENTS
+  hybrid (dense + BM25 + RRF)  →  [optional BGE rerank, off by default]  →  return PARENTS
 
 Two entry points with DIFFERENT orchestration choices:
 
@@ -48,11 +48,11 @@ RATE_LIMIT_BASE_WAIT = 5  # seconds
 
 # Retrieval shape — how many candidates per retriever, how many final chunks.
 RETRIEVE_CANDIDATE_K = 20   # broad net for dense + BM25 each before fusion
-RETRIEVE_TOP_K = 5          # after reranker, how many chunks reach the LLM
+RETRIEVE_TOP_K = 5          # after fusion (and rerank, if on), how many chunks reach the LLM
 
 SYSTEM_PROMPT = """You are a careful research assistant answering questions using a knowledge base.
 
-You have ONE tool: `retrieve(query, k)` — hybrid search (dense + BM25 + reranker)
+You have ONE tool: `retrieve(query, k)` — hybrid search (dense + BM25)
 over the indexed documents. It returns the top-k most relevant PARENT blocks
 with their citation tags.
 
@@ -73,7 +73,7 @@ RETRIEVE_TOOL = types.Tool(
             name="retrieve",
             description=(
                 "Hybrid semantic + lexical search over the indexed document "
-                "collection, with cross-encoder reranking. Returns top-k chunks."
+                "collection. Returns top-k chunks."
             ),
             parameters=types.Schema(
                 type=types.Type.OBJECT,

@@ -1,7 +1,7 @@
 """Streamlit UI for the Self-Evaluating Agentic RAG.
 
 Tabs:
-  💬 Chat              streaming agent with hybrid + reranked retrieval
+  💬 Chat              streaming agent with hybrid retrieval (reranker optional)
   📚 Knowledge Base    upload, list, delete documents
   🎯 Eval Dataset      manage the golden Q&A pairs that define "correct"
   📊 Run Evaluation    run the dataset through the pipeline, show metrics
@@ -54,8 +54,6 @@ from eval.dataset_store import (
     delete_case,
     import_from_json,
     load_dataset,
-    save_dataset,
-    update_case,
 )
 from eval.history import delta_vs_previous, load_history, record_run
 from eval.runner import run_evaluation
@@ -75,7 +73,7 @@ load_dotenv()
 st.set_page_config(page_title="Self-Evaluating RAG", layout="wide")
 st.title("🔍 Self-Evaluating Agentic RAG")
 st.caption(
-    "Hybrid retrieval (dense + BM25 + RRF) → BGE cross-encoder reranker → "
+    "Hybrid retrieval (dense + BM25 + RRF), with an optional BGE reranker → "
     "agentic LLM with streaming. Built-in eval workflow proves it stays "
     "relevant as you tune it."
 )
@@ -411,15 +409,14 @@ with TAB_KB:
         type=["pdf", "txt", "md", "docx"],
         accept_multiple_files=False,
         help="Files are chunked (parent-child), embedded, indexed in Chroma + BM25. "
-             "Kept in your session only — never written to disk on the server.",
+             "Kept in your session only. The file is deleted from the server right after indexing.",
     )
-    if uploaded is not None:
-        suffix = Path(uploaded.name).suffix
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            tmp.write(uploaded.getbuffer())
-            tmp_path = Path(tmp.name)
-        final_path = tmp_path.with_name(uploaded.name)
-        tmp_path.rename(final_path)
+    # file_uploader keeps its value across reruns; without this guard every
+    # chat message re-embedded the same upload.
+    if uploaded is not None and st.session_state.get("_ingested_upload") != uploaded.file_id:
+        # Private dir per upload: two users uploading "faq.md" must not share one path.
+        final_path = Path(tempfile.mkdtemp()) / Path(uploaded.name).name
+        final_path.write_bytes(uploaded.getbuffer())
 
         # Progress UI — one bar + one status label that update in real time
         progress_bar = st.progress(0)
@@ -440,6 +437,7 @@ with TAB_KB:
                 )
             else:
                 st.success(f"✨ Added **{n}** child chunks from **{uploaded.name}**")
+            st.session_state["_ingested_upload"] = uploaded.file_id
         except ValueError as e:
             progress_bar.empty()
             status_text.empty()
@@ -461,6 +459,7 @@ with TAB_KB:
                     st.exception(e)
         finally:
             final_path.unlink(missing_ok=True)
+            final_path.parent.rmdir()
 
     st.markdown("---")
     st.subheader("Indexed sources")
