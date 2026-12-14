@@ -184,7 +184,7 @@ SAMPLE_QUESTIONS = [
     "What did Chen Wei build at Dell Technologies?",
     "How does the reranker work in this project?",
     "How does the FYP's hybrid routing connect to his work at Inside Advisory?",
-    "What is Chen Wei's home address?",  # not in the docs: shows an honest refusal
+    "What is Chen Wei's monthly salary?",  # not in the docs: shows an honest refusal
 ]
 
 
