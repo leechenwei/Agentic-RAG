@@ -2,14 +2,39 @@
  * Keep-alive visitor for Streamlit Community Cloud.
  *
  * Streamlit counts a "visit" as a real browser session (websocket), not a
- * plain HTTP GET — so we load the page with headless Chromium. If the app
- * has already gone to sleep, Streamlit shows a wake-up page with a button
- * ("Yes, get this app back up!"); we click it and wait for the app to boot.
+ * plain HTTP GET, so we load the page with headless Chromium. The sleep page
+ * and the app are both rendered by JavaScript after the HTML loads, so we poll
+ * every frame until we see either the wake button or the app's own title.
+ * If we see neither, the run fails, so a broken keep-alive shows up red.
  */
 const { chromium } = require("playwright");
 
 const APP_URL = process.env.APP_URL || "https://chenwei-rag.streamlit.app";
-const BOOT_WAIT_MS = 90_000; // sleeping apps can take ~1 min to boot
+const APP_MARKER = /Self-Evaluating Agentic RAG/;
+const WAKE_BUTTON = /get this app back up/i;
+const DETECT_MS = 45_000;
+const BOOT_MS = 180_000;
+const HOLD_MS = 20_000;
+
+async function findInFrames(page, pattern) {
+  for (const frame of page.frames()) {
+    const el = frame.getByText(pattern).first();
+    if (await el.isVisible().catch(() => false)) return el;
+  }
+  return null;
+}
+
+async function waitFor(page, patterns, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    for (const [name, pattern] of Object.entries(patterns)) {
+      const el = await findInFrames(page, pattern);
+      if (el) return { name, el };
+    }
+    await page.waitForTimeout(1_000);
+  }
+  return null;
+}
 
 async function main() {
   const browser = await chromium.launch();
@@ -18,42 +43,25 @@ async function main() {
   console.log(`Visiting ${APP_URL} ...`);
   await page.goto(APP_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
 
-  // Streamlit's sleep page hosts the wake button inside the page (sometimes
-  // in an iframe). Match loosely on the known button text.
-  const wakePattern = /get this app back up|wake/i;
+  const first = await waitFor(page, { app: APP_MARKER, wake: WAKE_BUTTON }, DETECT_MS);
+  if (!first) throw new Error("Saw neither the app nor the wake button.");
 
-  let woke = false;
-  for (const frame of page.frames()) {
-    const btn = frame.getByText(wakePattern).first();
-    if (await btn.isVisible().catch(() => false)) {
-      console.log("App is asleep — clicking wake button...");
-      await btn.click();
-      woke = true;
-      break;
-    }
-  }
-
-  if (woke) {
-    console.log(`Waiting up to ${BOOT_WAIT_MS / 1000}s for app to boot...`);
-    await page.waitForTimeout(BOOT_WAIT_MS);
+  if (first.name === "wake") {
+    console.log("App is asleep: clicking the wake button...");
+    await first.el.click();
+    const booted = await waitFor(page, { app: APP_MARKER }, BOOT_MS);
+    if (!booted) throw new Error(`App did not boot within ${BOOT_MS / 1000}s.`);
+    console.log("App woke up.");
   } else {
-    // App is awake — hold the session briefly so the visit registers.
-    console.log("App appears awake — holding session 15s to register visit.");
-    await page.waitForTimeout(15_000);
+    console.log("App is awake.");
   }
 
-  const title = await page.title().catch(() => "(no title)");
-  console.log(`Done. Page title: ${title}`);
-
+  await page.waitForTimeout(HOLD_MS);
+  console.log("Done.");
   await browser.close();
-
-  // Sanity check: our app sets a real title; the sleep page does not match it.
-  if (!/self-evaluating|streamlit/i.test(title)) {
-    console.warn("Warning: unexpected page title — app may not be fully up.");
-  }
 }
 
 main().catch((err) => {
-  console.error("Keep-alive failed:", err);
+  console.error("Keep-alive failed:", err.message);
   process.exit(1);
 });

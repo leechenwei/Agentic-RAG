@@ -2,9 +2,9 @@ name: Keep Streamlit App Awake
 
 on:
   schedule:
-    # Every 6 hours — Streamlit Community Cloud sleeps apps after ~12h
-    # without real visits, so this keeps a healthy margin.
-    - cron: "0 */6 * * *"
+    # Every 3 hours at an odd minute. GitHub delays or drops scheduled runs,
+    # most often at :00, and Streamlit sleeps apps after ~12h without visits.
+    - cron: "23 */3 * * *"
   workflow_dispatch: {} # manual "Run workflow" button in the Actions tab
 
 jobs:
