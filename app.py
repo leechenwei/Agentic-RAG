@@ -101,17 +101,23 @@ def _show_guide() -> None:
         "**1. Add a Gemini key** (free, 30 seconds): get one at "
         "[aistudio.google.com/apikey](https://aistudio.google.com/apikey), then "
         "paste it in the sidebar and click **Validate & save**.\n\n"
-        "**2. Ask a question.** Five sample documents about the author are "
-        "already loaded. In the **💬 Chat** tab, click a suggested question.\n\n"
-        "**3. Check the sources.** Under each answer you see the passages it "
+        "**2. Choose the documents** (the knowledge base). Pick one:\n"
+        "- **Sample documents** (already loaded): 5 short files about the "
+        "author, Chen Wei. Good for a quick look.\n"
+        "- **Your own document**: in **📚 Knowledge Base**, upload a PDF, DOCX, "
+        "TXT or MD file. Click **🗑️ Remove sample docs** there first, so "
+        "answers come only from your document.\n\n"
+        "**3. Ask a question** in the **💬 Chat** tab. With the samples, click "
+        "a suggested question.\n\n"
+        "**4. Check the sources.** Under each answer you see the passages it "
         "used. **Match** shows how highly the keyword and meaning searches "
         "ranked each passage (100% = ranked first by both).\n\n"
-        "**4. Try a trick question.** Ask *\"What is Chen Wei's monthly salary?\"*. "
-        "It is not in the documents, so the bot says so instead of guessing.\n\n"
-        "**5. Run the self-test.** **🎯 Eval Dataset** → *Load sample eval set*, "
-        "then **📊 Run Evaluation** → *▶ Run evaluation*. Retrieval scores need no key.\n\n"
-        "**Your own documents:** upload a PDF, DOCX, TXT or MD file in "
-        "**📚 Knowledge Base**."
+        "**5. Try a trick question.** Ask something your documents do not "
+        "answer, such as *\"What is Chen Wei's monthly salary?\"* with the "
+        "samples. The bot says it does not know instead of guessing.\n\n"
+        "**6. Run the self-test.** **🎯 Eval Dataset** → *Load sample eval set*, "
+        "then **📊 Run Evaluation** → *▶ Run evaluation*. Retrieval scores "
+        "need no key."
     )
     if st.button("Start", type="primary", width="stretch"):
         st.rerun()
@@ -284,7 +290,7 @@ def _add_case_popover(idx: int, question: str, sources: list[str]) -> None:
                 st.success("Added. Run it in the Run Evaluation tab.")
 
 
-with TAB_CHAT:
+def _render_chat() -> None:
     if not get_api_key():
         st.info(
             "👋 **Welcome!** To chat with the agent, paste your Gemini API key "
@@ -295,7 +301,16 @@ with TAB_CHAT:
             "**🎯 Eval Dataset** → *Load sample eval set* and **📊 Run Evaluation** "
             "both work without one."
         )
-        st.stop()
+        return  # not st.stop(): later tabs must still render
+
+    if not list_sources():
+        st.info(
+            "📚 **No documents loaded yet.** The chatbot answers only from your "
+            "documents, so add some first. Go to **📚 Knowledge Base** and click "
+            "**📥 Load sample docs**, or upload your own PDF, DOCX, TXT or MD file."
+        )
+        st.chat_input("Load documents in the Knowledge Base tab first", disabled=True)
+        return  # not st.stop(): later tabs must still render
 
     if "history" not in st.session_state:
         st.session_state.history = []
@@ -347,7 +362,7 @@ with TAB_CHAT:
             except MissingAPIKey as e:
                 st.error("🔑 **API key missing or invalid.** Paste your Gemini API key in the sidebar.")
                 st.info("💡 Get a free key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)")
-                st.stop()
+                return  # not st.stop(): later tabs must still render
             except Exception as e:
                 _msg = str(e).lower()
                 if "quota" in _msg or "rate" in _msg or "429" in _msg:
@@ -362,7 +377,7 @@ with TAB_CHAT:
                     st.error(f"❌ **Something went wrong:** {e}")
                     with st.expander("🔍 Debug details"):
                         st.exception(e)
-                st.stop()
+                return  # not st.stop(): later tabs must still render
 
             trace = trace_holder.get("trace")
             if trace:
@@ -452,6 +467,10 @@ with TAB_CHAT:
         })
 
 
+with TAB_CHAT:
+    _render_chat()
+
+
 # =============================================================================
 # 📚 KNOWLEDGE BASE TAB
 # =============================================================================
@@ -468,6 +487,12 @@ with TAB_KB:
                 else:
                     st.toast(f"Indexed {n} child chunks. Suggested questions are in the Chat tab.")
                     st.rerun()  # the Chat tab already rendered this run; refresh it
+        _loaded_samples = SAMPLE_FILES & set(list_sources())
+        if _loaded_samples and st.button("🗑️ Remove sample docs", width="stretch"):
+            for name in _loaded_samples:
+                delete_source(name)
+            st.toast("Sample docs removed. Upload your own document below.")
+            st.rerun()
     with col_caption:
         st.caption(
             "Loads 5 short docs about the author, Chen Wei: his bio, AI work at "
