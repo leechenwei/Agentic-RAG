@@ -13,6 +13,7 @@ streamlit directly. Tests / CLI get a module-global fallback session.
 from __future__ import annotations
 
 import os
+import threading
 import uuid
 
 import chromadb
@@ -67,15 +68,39 @@ def reset_session() -> None:
         _fallback_session = _new_session()
 
 
+_embed_lock = threading.Lock()
+_embed_fn = None
+
+
+def get_embedding_function():
+    """Load the embedding model once per process, shared by every session.
+
+    The model is loaded from local files first: with the model on disk this
+    takes ~0.5s, while the default online load spends ~6s on Hugging Face Hub
+    checks. The online load runs only on a fresh host, to download the model.
+    The lock makes a warm-up thread and a user request share one load.
+    """
+    global _embed_fn
+    with _embed_lock:
+        if _embed_fn is None:
+            ef = embedding_functions.SentenceTransformerEmbeddingFunction
+            try:
+                _embed_fn = ef(model_name=EMBED_MODEL, local_files_only=True)
+            except OSError:
+                _embed_fn = ef(model_name=EMBED_MODEL)
+        return _embed_fn
+
+
+def embedding_model_loaded() -> bool:
+    return _embed_fn is not None
+
+
 def get_collection():
     """Get the user's Chroma collection (creates it if needed)."""
     client = get_session()["chroma_client"]
-    embed_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
-        model_name=EMBED_MODEL
-    )
     return client.get_or_create_collection(
         name=COLLECTION_NAME,
-        embedding_function=embed_fn,
+        embedding_function=get_embedding_function(),
         metadata={"hnsw:space": "cosine"},
     )
 

@@ -34,6 +34,9 @@ class RetrievedChunk:
     chunk_index: int
     parent_index: int
     score: float
+    # 1-based rank in each list that RRF fused; None = not in that list.
+    dense_rank: int | None = None
+    bm25_rank: int | None = None
 
     def cite(self) -> str:
         return f"[{self.source}#chunk{self.chunk_index}]"
@@ -93,22 +96,27 @@ def retrieve_dense(query: str, k: int = 4) -> list[RetrievedChunk]:
 # Stage 2 — RRF fusion of dense + BM25
 # ---------------------------------------------------------------------------
 
+RRF_K = 60  # constant from the original RRF paper
+RRF_MAX = 2 / RRF_K  # score of a chunk ranked first by both searches
+
+
 def _rrf_fuse(
     dense: list[RetrievedChunk],
     sparse: list[RetrievedChunk],
-    k_rrf: int = 60,
+    k_rrf: int = RRF_K,
 ) -> list[RetrievedChunk]:
     """Reciprocal Rank Fusion. Combines two rankings using only ranks (not
     raw scores) so dense/BM25 score scales don't have to be reconciled.
     Constant k=60 from the original RRF paper. Both inputs are already
     RetrievedChunk objects with parent_text populated."""
     fused: dict[tuple[str, int], dict] = {}
-    for source_list in (dense, sparse):
+    for rank_field, source_list in (("dense_rank", dense), ("bm25_rank", sparse)):
         for rank, hit in enumerate(source_list):
             key = (hit.source, hit.chunk_index)
             if key not in fused:
                 fused[key] = {"chunk": hit, "score": 0.0}
             fused[key]["score"] += 1.0 / (k_rrf + rank)
+            setattr(fused[key]["chunk"], rank_field, rank + 1)
     out: list[RetrievedChunk] = []
     for item in sorted(fused.values(), key=lambda x: x["score"], reverse=True):
         item["chunk"].score = item["score"]

@@ -59,10 +59,14 @@ from eval.history import delta_vs_previous, load_history, record_run
 from eval.runner import run_evaluation
 from rag.agent import run_agent_stream
 from rag.ingest import ingest_directory, ingest_file
-from rag.retriever import DEFAULT_MODE, RERANK_MODE, RETRIEVAL_MODES, delete_source, list_sources
+from rag.retriever import (
+    DEFAULT_MODE, RERANK_MODE, RETRIEVAL_MODES, RRF_MAX, delete_source, list_sources,
+)
 from rag.session import (
     MissingAPIKey,
+    embedding_model_loaded,
     get_api_key,
+    get_embedding_function,
     get_session,
     reset_session,
     set_api_key,
@@ -77,6 +81,72 @@ st.caption(
     "agentic LLM with streaming. Built-in eval workflow proves it stays "
     "relevant as you tune it."
 )
+
+@st.cache_resource(show_spinner=False)
+def _warm_embedding_model() -> None:
+    """Start loading the embedding model once per server process, in the
+    background, so it is ready by the time a visitor has pasted a key."""
+    import threading
+    threading.Thread(target=get_embedding_function, daemon=True).start()
+
+
+_warm_embedding_model()
+
+
+@st.dialog("👋 How to try this demo", width="large")
+def _show_guide() -> None:
+    st.markdown(
+        "This chatbot answers **only from the documents you give it**, shows "
+        "the sources it used, and **tests itself** with a built-in evaluation.\n\n"
+        "**1. Add a Gemini key** (free, 30 seconds): get one at "
+        "[aistudio.google.com/apikey](https://aistudio.google.com/apikey), then "
+        "paste it in the sidebar and click **Validate & save**.\n\n"
+        "**2. Ask a question.** Five sample documents about the author are "
+        "already loaded. In the **💬 Chat** tab, click a suggested question.\n\n"
+        "**3. Check the sources.** Under each answer you see the passages it "
+        "used. **Match** shows how highly the keyword and meaning searches "
+        "ranked each passage (100% = ranked first by both).\n\n"
+        "**4. Try a trick question.** Ask *\"What is Chen Wei's monthly salary?\"*. "
+        "It is not in the documents, so the bot says so instead of guessing.\n\n"
+        "**5. Run the self-test.** **🎯 Eval Dataset** → *Load sample eval set*, "
+        "then **📊 Run Evaluation** → *▶ Run evaluation*. Retrieval scores need no key.\n\n"
+        "**Your own documents:** upload a PDF, DOCX, TXT or MD file in "
+        "**📚 Knowledge Base**."
+    )
+    if st.button("Start", type="primary", width="stretch"):
+        st.rerun()
+
+
+if not st.session_state.get("_guide_shown"):
+    st.session_state["_guide_shown"] = True
+    _show_guide()
+
+# Load the sample docs once per session, so the first question works at once.
+_rag_session = get_session()
+if not _rag_session.get("_samples_loaded"):
+    _rag_session["_samples_loaded"] = True
+    _msg = (
+        "Loading the sample documents..." if embedding_model_loaded()
+        else "Starting up: loading the search model (first visit only, about 10 seconds)..."
+    )
+    with st.spinner(_msg):
+        try:
+            ingest_directory("data")
+        except Exception as e:
+            st.error(f"Could not load the sample documents: {e}")
+
+
+def _match_label(c) -> str:
+    """Explain a source's score in words a visitor can read."""
+    if DEFAULT_MODE == RERANK_MODE:
+        return f"relevance `{c.score:.0%}`"
+    ranks = [
+        f"#{r} by {name}"
+        for r, name in ((c.dense_rank, "meaning"), (c.bm25_rank, "keywords"))
+        if r is not None
+    ]
+    return f"match `{min(c.score / RRF_MAX, 1):.0%}` ({', '.join(ranks)})"
+
 
 # ----- Ephemeral-mode banner + sidebar session controls --------------------
 st.warning(
@@ -163,6 +233,9 @@ with st.sidebar:
         st.rerun()
 
     st.markdown("---")
+    if st.button("❓ How to use this demo", width="stretch"):
+        st.session_state["_guide_shown"] = False  # dialogs cannot open in the sidebar
+        st.rerun()
     st.caption(
         "🔒 Your data and API key live in-session only. Nothing is logged "
         "or stored server-side."
@@ -218,9 +291,9 @@ with TAB_CHAT:
             "in the sidebar (left). Don't have one? Get a free key in 30 "
             "seconds at [aistudio.google.com/apikey]"
             "(https://aistudio.google.com/apikey).\n\n"
-            "**Already have a key?** While you set that up, head to "
-            "**📚 Knowledge Base** to load the sample docs, or **🎯 Eval Dataset** "
-            "to load the sample evaluation cases — both work without a key."
+            "The sample documents are already loaded. While you get a key, "
+            "**🎯 Eval Dataset** → *Load sample eval set* and **📊 Run Evaluation** "
+            "both work without one."
         )
         st.stop()
 
@@ -324,7 +397,7 @@ with TAB_CHAT:
                     )
                     for i, c in enumerate(top_tier, 1):
                         st.markdown(
-                            f"**`[{i}]`** 🟢 **{c.cite()}** · score `{c.score:.3f}`"
+                            f"**`[{i}]`** 🟢 **{c.cite()}** · {_match_label(c)}"
                         )
                         st.markdown(
                             f"> {c.parent_text[:300].strip()}"
@@ -339,7 +412,7 @@ with TAB_CHAT:
                     ):
                         for i, c in enumerate(mid_tier, len(top_tier) + 1):
                             st.markdown(
-                                f"**`[{i}]`** 🟡 **{c.cite()}** · score `{c.score:.3f}`"
+                                f"**`[{i}]`** 🟡 **{c.cite()}** · {_match_label(c)}"
                             )
                             st.markdown(
                                 f"> {c.parent_text[:200].strip()}"
@@ -353,7 +426,7 @@ with TAB_CHAT:
                     ):
                         for i, c in enumerate(low_tier, len(top_tier) + len(mid_tier) + 1):
                             st.markdown(
-                                f"**`[{i}]`** ⚪ **{c.cite()}** · score `{c.score:.3f}`"
+                                f"**`[{i}]`** ⚪ **{c.cite()}** · {_match_label(c)}"
                             )
 
                 # Retrieval query details in a compact sub-expander (debug)
